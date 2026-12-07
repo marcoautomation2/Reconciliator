@@ -232,7 +232,7 @@ A call that changes nothing does not change the screen.
 | macOS | Still to be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
 
 On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
-On Linux, for up to about 15 seconds after the call, a double click in an open window of the file manager or on the desktop can still start the program that opened the file before the call.
+On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`, and for up to about 15 seconds when a call of `eradicateAll` ended about 8 seconds before.
 On Linux with the file manager Thunar, for up to about 7 seconds after a change, the files of the change can show the generic icon of a file.
 
 Two programs can call the library at the same moment: the calls run one after the other.
