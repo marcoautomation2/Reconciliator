@@ -48,7 +48,8 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 - An `Objective` is one wish: for the files with that `Extension`, a double click starts the program at that path, and the screen shows an icon made from the picture at that path. Both paths are absolute. On Linux a path can hold bytes that are not valid Unicode text; on Windows and macOS such paths are still to be checked.
 
 An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows its icon for that file.
-To 'set' an extension is to make an Objective for that extension hold; to 'release' an extension is to make the Objectives and the choices for that extension stop holding.
+To 'set' an extension is to make an Objective for that extension hold.
+To 'release' an extension is to make the Objectives for that extension stop holding, and to delete the choices for that extension that name a program of those Objectives.
 
 A wrong `FamilyId` or `Extension`, such as `new Extension("CSV")`, throws an `IllegalArgumentException` at once.
 
@@ -209,7 +210,7 @@ Afterwards a double click starts the program that opened those files before the 
 The two calls end with NotAble, with no change, in these cases:
 
 - a file or folder that they must change can not be written;
-- the desk does not let a program remove a choice the person made by hand;
+- the desk does not let a program delete a choice the person made by hand;
 - one setting of the desk covers the released extension and other extensions that the call does not release;
 - after the release, the desk would choose by itself a program of the `FamilyId` through a setting of the system that the library can not change.
 
