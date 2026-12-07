@@ -38,7 +38,7 @@ final class Editor{
     buttons.add(unregister);
     frame.add(buttons, BorderLayout.NORTH);
     frame.add(new JScrollPane(table), BorderLayout.CENTER);
-    frame.setIconImage(Main.rendered(Main.class.getResource("spreadsheet.svg"), 64));
+    frame.setIconImage(Icons.rendered(Main.class.getResource("spreadsheet.svg"), 64));
     frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
     frame.setSize(720, 480);
     frame.setLocationByPlatform(true);

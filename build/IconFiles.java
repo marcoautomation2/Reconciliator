@@ -1,34 +1,19 @@
-import java.awt.Component;
-import java.awt.RenderingHints;
-import java.awt.image.BufferedImage;
 import java.io.IOException;
-import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
-import com.github.weisj.jsvg.parser.SVGLoader;
-import com.github.weisj.jsvg.view.ViewBox;
-
-import fileassociations.Images;
+import csvexample.Icons;
 
 final class IconFiles{
   public static void main(String[] args) throws IOException{
     var svg= Path.of(args[0]);
     var out= Files.createDirectories(Path.of(args[1]));
-    Files.write(out.resolve("icon.png"), Images.png(svg, IconFiles::rendered));
-    Files.write(out.resolve("icon.ico"), Images.ico(svg, IconFiles::rendered));
-    Files.write(out.resolve("icon.icns"), Images.icns(svg, IconFiles::rendered));
-  }
-  static BufferedImage rendered(Path file, int size){
-    try{
-      var document= new SVGLoader().load(file.toUri().toURL());
-      var image= new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-      var g= image.createGraphics();
-      g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-      document.render((Component)null, g, new ViewBox(0, 0, size, size));
-      g.dispose();
-      return image;
-    }
-    catch (IOException e){ throw new UncheckedIOException(e); }
+    var png= Icons.svgToPng(svg, 256);
+    Files.write(out.resolve("icon.png"), png);
+    Files.write(out.resolve("icon.ico"), Icons.svgToIco(svg, List.of(16, 20, 24, 32, 40, 48, 64, 256)));
+    Files.write(out.resolve("icon.icns"), ByteBuffer.allocate(16 + png.length).put("icns".getBytes(StandardCharsets.US_ASCII)).putInt(16 + png.length).put("ic08".getBytes(StandardCharsets.US_ASCII)).putInt(8 + png.length).put(png).array());
   }
 }
