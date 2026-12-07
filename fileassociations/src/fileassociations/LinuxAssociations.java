@@ -49,7 +49,6 @@ flip(){
 me=$(id -u)
 ended(){ i=0; while pgrep -u "$me" -x "$1" && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; }
 nudge(){
-  find "$HOME" -xdev -name '.?*' -prune -o -type f -print | grep -iE "$1" | while IFS= read -r f; do touch -r "$f" "$f"; done
   flock 9
   bump org.gnome.nautilus.preferences; bump org.mate.caja.preferences; bump org.nemo.preferences
   flip org.gnome.shell.extensions.ding check-x11wayland; flip io.elementary.files.preferences show-local-thumbnails
@@ -65,7 +64,7 @@ nudge(){
   done
   flock -u 9
 }
-nudge "$1"
+nudge
 forget(){
   s=$XDG_STATE_HOME; [ -n "$s" ] || s=$HOME/.local/state; k=$s/kickerstaterc
   for n in $1; do
@@ -74,16 +73,16 @@ forget(){
   done
 }
 if systemctl --user is-active plasma-plasmashell.service; then
-  systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$2"; systemctl --user start plasma-plasmashell.service
-elif pgrep -u "$me" -x plasmashell; then pkill -u "$me" -x plasmashell; ended plasmashell; forget "$2"; setsid plasmashell </dev/null &
-else forget "$2"; fi
+  systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
+elif pgrep -u "$me" -x plasmashell; then pkill -u "$me" -x plasmashell; ended plasmashell; forget "$1"; setsid plasmashell </dev/null &
+else forget "$1"; fi
 pkill -u "$me" -x cosmic-files-ap
 for p in $(pgrep -u "$me" -x cosmic-files); do
   a=$(tr '\\0' '\\n' < /proc/$p/cmdline | sed -n 2p); kill $p
   if [ -n "$a" ]; then setsid cosmic-files "$a" </dev/null & else setsid cosmic-files </dev/null & fi
 done
-sleep 6; nudge "$1"; forget "$2"
-if [ -n "$2" ]; then sleep 30; forget "$2"; fi
+sleep 6; nudge; forget "$1"
+if [ -n "$1" ]; then sleep 30; forget "$1"; fi
 """;
   static final List<Integer> sizes= List.of(16, 22, 24, 32, 48, 64, 128, 256);
   private static final String prefix= "fileassociations";
@@ -137,7 +136,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
       return Optional.of(left).filter(l -> !l.isEmpty()).map(l -> line.substring(0, line.indexOf('=')).strip()+"="+Util.join(l, "", ";", ";"));
     }
   }
-  record Plan(Map<Path,byte[]> write, List<Path> delete, List<Extension> blocked, List<Extension> shown){
+  record Plan(Map<Path,byte[]> write, List<Path> delete, List<Extension> blocked){
     boolean empty(){ return write.isEmpty() && delete.isEmpty(); }
   }
   public List<Kept> associations(FamilyId f){
@@ -226,7 +225,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var edits= rewritten(c -> Optional.of(c.line()).filter(_ -> !leaving.contains(c.key()) && (!entries.containsKey(c.key()) || keeps(c, c.key(), entries.get(c.key())))));
     var foreign= Files.exists(packageFile(f)) && !marked(f, packageFile(f));
     var blocked= exts.stream().filter(e -> foreign || globs.stream().anyMatch(g -> g.weight() >= 100 && g.matches(e))).toList();
-    return plan(families, icons, edits, blocked, exts);
+    return plan(families, icons, edits, blocked);
   }
   private static Plan releasePlan(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var current= declared(f);
@@ -256,8 +255,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     edits.putAll(rewritten(unchosen));
     Predicate<String> stuck= t -> dropped.contains(t) && !covered(t, globs, gone) || picked(t, programs, unchosen, editable);
     var blocked= exts.stream().filter(e -> globs.stream().filter(g -> g.matches(e)).map(Glob::type).anyMatch(stuck)).toList();
-    var shown= current.stream().map(i -> i.objective().extension()).filter(gone).toList();
-    return plan(families, Map.of(), edits, blocked, shown);
+    return plan(families, Map.of(), edits, blocked);
   }
   private static void edited(Path entry, Predicate<String> leaves, Map<Path,Optional<byte[]>> edits, Set<String> dropped){
     var types= opens(entry).toList();
@@ -295,7 +293,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var names= Stream.of(data("mime/packages"), data("applications")).flatMap(d -> Util.entries(d).stream()).map(p -> familyFile.matcher(p.getFileName().toString()));
     return names.filter(Matcher::matches).map(m -> m.group(1)).distinct().map(FamilyId::new).toList();
   }
-  private static Plan plan(Map<FamilyId,List<Item>> families, Map<Path,byte[]> icons, Map<Path,Optional<byte[]>> edits, List<Extension> blocked, List<Extension> shown){
+  private static Plan plan(Map<FamilyId,List<Item>> families, Map<Path,byte[]> icons, Map<Path,Optional<byte[]>> edits, List<Extension> blocked){
     var wanted= new LinkedHashMap<Path,byte[]>(icons);
     families.forEach((g, items) -> wanted.putAll(files(g, items)));
     var keep= families.values().stream().flatMap(List::stream).flatMap(i -> sizes.stream().map(s -> iconFile(s, i.icon()))).collect(Collectors.toUnmodifiableSet());
@@ -304,7 +302,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     edits.forEach((p, b) -> b.ifPresent(x -> write.put(p, x)));
     var stale= families.keySet().stream().flatMap(g -> filesOf(g).stream()).filter(p -> !wanted.containsKey(p) && !keep.contains(p));
     var delete= Stream.concat(stale, edits.entrySet().stream().filter(e -> e.getValue().isEmpty()).map(Map.Entry::getKey)).toList();
-    return new Plan(write, delete, blocked, shown);
+    return new Plan(write, delete, blocked);
   }
   private static Map<Path,byte[]> files(FamilyId f, List<Item> items){
     var next= items.stream().sorted(Comparator.comparing(i -> i.objective().extension())).toList();
@@ -338,8 +336,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var deleted= plan.delete().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
     var theme= data("icons/hicolor");
     if (Files.isDirectory(theme)){ Util.ofV(() -> Files.setLastModifiedTime(theme, FileTime.fromMillis(Math.max(System.currentTimeMillis(), Files.getLastModifiedTime(theme).toMillis() + 1000)))); }
-    var shown= plan.shown().isEmpty() ? "^$" : Util.join(plan.shown().stream().map(e -> "[.]"+e.name()), "(", "|", ")$");
-    start.accept(List.of("sh", "-c", nudges, "sh", shown, String.join(" ", deleted)));
+    start.accept(List.of("sh", "-c", nudges, "sh", String.join(" ", deleted)));
   }
   private static Map<Path,Optional<byte[]>> rewritten(Function<Choice,Optional<String>> rewrite){
     var res= new LinkedHashMap<Path,Optional<byte[]>>();

@@ -419,7 +419,7 @@ final class StoriesTest{
     if (Util.isWindows()){ assertEquals(List.of("SHChangeNotify", "SHChangeNotify"), rig.shellNotified); return; }
     if (Util.isMac()){ assertEquals(2, rig.registered.size()); return; }
     assertEquals(2, rig.started.size());
-    assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", "([.]fassocone)$", ""), rig.started.getFirst());
-    assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", "([.]fassocone)$", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());
+    assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", ""), rig.started.getFirst());
+    assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());
   }
 }
