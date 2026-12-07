@@ -44,7 +44,7 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 
 - A `FamilyId` is the name under which the desk keeps the changes of a program: 1 to 24 lowercase letters from `a` to `z`. The example uses `new FamilyId("csvexample")`. Choose a name that no other program uses.
 - An `Extension` is an extension as above: 1 to 14 lowercase letters and digits. `new Extension("csv")`.
-- An `Objective` is one wish: for the files with that `Extension`, a double click starts the program at that path, and the screen shows an icon made from the picture at that path. Both paths are absolute.
+- An `Objective` is one wish: for the files with that `Extension`, a double click starts the program at that path, and the screen shows an icon made from the picture at that path. Both paths are absolute. A path can hold bytes that are not valid Unicode text.
 
 A wrong `FamilyId` or `Extension`, such as `new Extension("CSV")`, throws an `IllegalArgumentException` at once.
 
@@ -204,13 +204,14 @@ A call that changes nothing shows nothing.
 
 | Desk | What the person notices |
 |---|---|
-| Linux with GNOME (also Ubuntu), Cinnamon, MATE, Xfce, LXQt, Pantheon; the file managers Files, Nemo, Caja, Thunar, PCManFM-Qt on any other Linux desk | Only the icons change, on the desktop and in open folder windows. Nothing closes, moves or flickers. |
-| Linux with KDE Plasma 5 or 6 | The panel and the icons on the wallpaper disappear for a few seconds and come back. Open windows stay. Dolphin draws its icons again. |
-| Linux with COSMIC | The icons on the wallpaper disappear for a moment and come back. The open folder windows of the file manager close and open again, each on the folder it was started with; a copy or a move that the file manager is doing at that moment stops. |
+| Linux with GNOME (also Ubuntu), Cinnamon, MATE, Xfce, LXQt, Pantheon; the file managers Files, Nemo, Caja, Thunar, PCManFM-Qt on Sway, i3 or Hyprland | Within about a second only the icons change, on the desktop and in open folder windows. Nothing closes, moves or flickers. |
+| Linux with KDE Plasma 5 or 6 | Within about a second Dolphin shows the new icons; its windows stay open. Between one and two seconds after the call the panel and the icons on the wallpaper disappear, and they are back within four seconds of the call. |
+| Linux with COSMIC | Within about a second the open windows of the file manager close and open again, each on the folder it showed; a copy or a move that the file manager is doing at that moment stops. |
 | Windows | The icons are drawn again. Not yet observed on a real machine. |
 | macOS | The icons are drawn again. Not yet observed on a real machine. |
 
-On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
+On Linux nothing more changes on the screen after the first four seconds.
+A call of `releaseExtensions` or `eradicateAll` that takes away no Objective that holds shows nothing, even when it removes what the desk kept and did not use.
 On Linux every file in the home folder of the person whose name ends with an extension of the change keeps its content and its modification time, but the time of its last change of properties moves to the moment of the call.
 
 Two programs can call the library at the same moment: the calls run one after the other.
