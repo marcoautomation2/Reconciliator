@@ -96,7 +96,8 @@ final class StoriesTest{
     assertThrows(IllegalArgumentException.class, () -> rig.fa(true).releaseExtensions(family, List.of(one, one)));
   }
   @Test void oneSettingForTwoExtensionsIsNotAbleWithOnlyOneOfThem(){
-    if (!Util.isMac()){ return; }
+    if (Util.isWindows()){ fail("check on Windows: whether one setting of Windows covers two extensions; if it does, write here the setting and the NotAble that setExtensions must end with"); }
+    if (Util.isLinux()){ return; }
     rig.declared.put(one.name(), List.of(new Declared("com.example.both", Path.of("/Applications/Other.app"))));
     rig.declared.put(two.name(), List.of(new Declared("com.example.both", Path.of("/Applications/Other.app"))));
     rig.tags.put("com.example.both", List.of(one.name(), two.name()));

@@ -144,14 +144,57 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).eradicateAll(family);
     assertEquals("[Default Applications]\ntext/plain=other.desktop;\n[Added Associations]\ntext/x-fassocone=other.desktop;\n", read(config));
   }
-  @Test void releasingRemovesWhatTheFamilyIdKeepsForTheExtensionInUppercase(){
+  @Test void aDeclarationInUppercaseIsKeptByACommitAndRemovedByItsRelease(){
     if (!Util.isLinux()){ return; }
-    var program= rig.program("editor");
-    Util.write(home("mime/packages/fassoctest.xml"), "<mime-info><mime-type type=\"application/x-fassoctest-FASSOCONE\"><glob pattern=\"*.FASSOCONE\" case-sensitive=\"true\"/></mime-type></mime-info>\n");
-    Util.write(home("applications/fassoctest-"+hash(program)+".desktop"), "[Desktop Entry]\nType=Application\nName=fassoctest\nExec="+program+" %f\nMimeType=application/x-fassoctest-FASSOCONE;\nX-FileAssociations-Program="+hex(program)+"\n");
+    var o2= rig.objective(two, "editor", 2);
+    rig.fa(true).setExtensions(family, List.of(o2), List.of());
+    var entry= home("applications/fassoctest-"+hash(o2.program())+".desktop");
+    var pack= home("mime/packages/fassoctest.xml");
+    var upper= "  <mime-type type=\"application/x-fassoctest-FASSOCONE\"><glob pattern=\"*.FASSOCONE\" weight=\"60\" case-sensitive=\"true\"/><icon name=\"fassoctest-FASSOCONE-0123456789abcdef\"/></mime-type>\n";
+    Util.write(pack, read(pack).replace("</mime-info>", upper+"</mime-info>"));
+    Util.write(entry, read(entry).replace("MimeType=", "MimeType=application/x-fassoctest-FASSOCONE;")+"X-FileAssociations-Picture-FASSOCONE="+hex(rig.picture(1))+"\n");
+    var o3= rig.objective(three, "editor", 3);
+    rig.fa(true).setExtensions(family, List.of(o3), List.of());
+    Err.strCmp("[###]"+upper+"[###]", read(pack));
+    Err.strCmp("[###]MimeType=application/x-fassoctest-FASSOCONE;application/x-fassoctest-fassocthree;application/x-fassoctest-fassoctwo;\n[###]", read(entry));
     rig.fa(true).releaseExtensions(family, List.of(one));
-    assertFalse(Files.exists(home("mime/packages/fassoctest.xml")));
-    assertFalse(Files.exists(home("applications/fassoctest-"+hash(program)+".desktop")));
+    assertFalse(read(pack).contains("FASSOCONE"));
+    assertFalse(read(entry).toLowerCase().contains("fassocone"));
+    assertEquals(List.of(o3, o2), rig.fa(true).associations(family));
+  }
+  @Test void releasingRemovesTheChoicesForADeskTypeOfTheExtensionInUppercase(){
+    if (!Util.isLinux()){ return; }
+    Util.write(rig.root.resolve("sys/mime/globs2"), "50:text/x-fassocone:*.fassocone\n50:text/x-upper:*.FASSOCONE:cs\n50:text/plain:*.txt\n");
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(family, List.of(o), List.of());
+    Err.strCmp("[###]<sub-class-of type=\"text/x-fassocone\"/><sub-class-of type=\"text/x-upper\"/>[###]", read(home("mime/packages/fassoctest.xml")));
+    var config= rig.root.resolve("config/mimeapps.list");
+    Util.write(config, "[Added Associations]\ntext/x-upper=fassoctest-"+hash(o.program())+".desktop;\ntext/plain=other.desktop;\n");
+    rig.fa(true).releaseExtensions(family, List.of(one));
+    assertEquals("[Added Associations]\ntext/plain=other.desktop;\n", read(config));
+  }
+  @Test void releasingRemovesTheEntriesThePersonMadeByHandForAProgramOfTheFamilyId(){
+    if (!Util.isLinux()){ return; }
+    var o1= rig.objective(one, "my editor", 1);
+    rig.fa(true).setExtensions(family, List.of(o1, rig.objective(two, "my editor", 2)), List.of());
+    var exec= "Exec=\""+o1.program()+"\" %f\n";
+    var both= home("applications/userapp-editor-A1B2C3.desktop");
+    var only= home("applications/userapp-editor-D4E5F6.desktop");
+    var other= home("applications/userapp-viewer-G7H8I9.desktop");
+    Util.write(both, "[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/x-fassocone;text/plain;\nNoDisplay=true\n");
+    Util.write(only, "[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/x-fassocone;\nNoDisplay=true\n");
+    Util.write(other, "[Desktop Entry]\nType=Application\nName=viewer\nExec=/usr/bin/viewer %f\nMimeType=text/x-fassocone;\n");
+    var config= rig.root.resolve("config/mimeapps.list");
+    Util.write(config, "[Default Applications]\ntext/x-fassocone=userapp-editor-D4E5F6.desktop\ntext/plain=userapp-editor-A1B2C3.desktop\n");
+    rig.fa(true).releaseExtensions(family, List.of(one));
+    assertFalse(Files.exists(only));
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain;\nNoDisplay=true\n", read(both));
+    assertTrue(Files.exists(other));
+    assertEquals("[Default Applications]\ntext/plain=userapp-editor-A1B2C3.desktop\n", read(config));
+    rig.fa(true).eradicateAll(family);
+    assertFalse(Files.exists(both));
+    assertTrue(Files.exists(other));
+    assertEquals("[Default Applications]\n", read(config));
   }
   @Test void aToolOfTheDeskThatFailsIsABrokenEnvironment(){
     if (!Util.isLinux()){ return; }
