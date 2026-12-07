@@ -203,19 +203,19 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var deleted= entryFiles(f).stream().filter(p -> !kept.contains(p)).map(p -> p.getFileName().toString()).collect(Collectors.toUnmodifiableSet());
     var globs= globs(f);
     var prefix= "application/x-"+f.name()+"-";
-    var chosen= choices().stream().flatMap(c -> c.key().startsWith(prefix) ? extension(c.key().substring(prefix.length())).stream() : extensionsOf(c, entries, globs).stream());
+    var chosen= choices().stream().filter(c -> !c.key().isEmpty() && c.values().stream().anyMatch(entries::contains))
+      .flatMap(c -> c.key().startsWith(prefix) ? extension(c.key().substring(prefix.length())).stream() : extensionsOf(c, globs).stream());
     var exts= Stream.concat(current.stream().map(i -> i.objective().extension()), chosen).filter(released).collect(Collectors.toUnmodifiableSet());
     var ourTypes= exts.stream().map(e -> typeOf(f, e)).collect(Collectors.toUnmodifiableSet());
     var systemTypes= globs.stream().filter(g -> exts.stream().anyMatch(g::matches)).map(Glob::type).collect(Collectors.toUnmodifiableSet());
     return new Release(ourTypes, systemTypes, entries, deleted);
   }
   private static Optional<Extension> extension(String name){ return Optional.of(name).filter(n -> n.matches("[a-z0-9]{1,14}")).map(Extension::new); }
-  private static List<Extension> extensionsOf(Choice c, Set<String> entries, List<Glob> globs){
-    if (c.key().isEmpty() || c.values().stream().noneMatch(entries::contains)){ return List.of(); }
+  private static List<Extension> extensionsOf(Choice c, List<Glob> globs){
     return globs.stream().filter(g -> g.type().equals(c.key()) && g.suffix() && g.shown().startsWith(".")).flatMap(g -> extension(g.shown().substring(1).toLowerCase(Locale.ROOT)).stream()).toList();
   }
   private static void changed(List<Extension> extensions, List<String> gone){
-    run.accept(List.of("update-mime-database", home("mime").toString()));
+    if (Files.isDirectory(home("mime"))){ run.accept(List.of("update-mime-database", home("mime").toString())); }
     indexed(home("applications"), gone);
     tidy();
     var theme= home("icons/hicolor");
@@ -270,13 +270,13 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
   private static final Pattern programLine= Pattern.compile(Pattern.quote(programKey)+"((?:[0-9a-f]{2})+)");
   private static final Pattern pictureLine= Pattern.compile(Pattern.quote(pictureKey)+"([a-z0-9]{1,14})=((?:[0-9a-f]{2})+)");
   private static final Pattern iconName= Pattern.compile("<icon name=\"([^\"]*)\"");
-  private static final Pattern weightOf= Pattern.compile(" weight=\"([0-9]+)\"");
+  private static final Pattern weightAttribute= Pattern.compile(" weight=\"([0-9]+)\"");
   private static String iconOf(String line){
     var m= iconName.matcher(line);
     return m.find() ? m.group(1) : "";
   }
   private static int weightOf(String line){
-    var m= weightOf.matcher(line);
+    var m= weightAttribute.matcher(line);
     return m.find() ? Integer.parseInt(m.group(1)) : 0;
   }
   private static List<Path> entryFiles(FamilyId f){
@@ -301,7 +301,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
   private static Predicate<String> keep(Path dir, FamilyId f){
     Predicate<String> others= t -> !t.startsWith("application/x-"+f.name()+"-");
     if (!dir.equals(home("mime"))){ return others; }
-    var declared= Util.join(listed(dir.resolve("packages"), ".xml").stream().filter(p -> !p.equals(packageFile(f))).flatMap(p -> lines(p).stream()), "", "\n", "", "");
+    var declared= Util.join(listed(dir.resolve("packages"), ".xml").stream().filter(p -> !p.equals(packageFile(f))).flatMap(p -> lines(p).stream()), "", "\n", "");
     return others.and(t -> declared.contains("\""+t+"\"") || declared.contains("'"+t+"'"));
   }
   private static Stream<List<String>> fields(Path file, String separator){
@@ -358,7 +358,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
   private static String mimeType(FamilyId f, Extension e, String icon, List<Glob> globs){
     var others= globs.stream().filter(g -> g.matches(e)).toList();
     var weight= 1 + others.stream().mapToInt(Glob::weight).max().orElse(49);
-    var subclass= Util.join(others.stream().map(Glob::type).distinct().map(t -> "<sub-class-of type=\"%s\"/>".formatted(t)), "", "", "", "");
+    var subclass= Util.join(others.stream().map(Glob::type).distinct().map(t -> "<sub-class-of type=\"%s\"/>".formatted(t)), "", "", "");
     return "  <mime-type type=\"%s\"><glob pattern=\"*.%s\" weight=\"%s\"/>%s<icon name=\"%s\"/><generic-icon name=\"%s\"/></mime-type>"
       .formatted(typeOf(f, e), e.name(), weight, subclass, icon, icon);
   }

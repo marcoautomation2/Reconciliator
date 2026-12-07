@@ -35,10 +35,6 @@ final class Util{
   static void check(boolean ok, String msg){ if (!ok){ throw new IllegalArgumentException(msg); } }
   static String join(Stream<?> parts, String start, String sep, String end){ return parts.map(String::valueOf).collect(Collectors.joining(sep, start, end)); }
   static String join(List<?> parts, String start, String sep, String end){ return join(parts.stream(), start, sep, end); }
-  static String join(Stream<?> parts, String start, String sep, String end, String empty){
-    var all= parts.toList();
-    return all.isEmpty() ? empty : join(all, start, sep, end);
-  }
   static void cleanDir(Path dir){
     tree(dir).stream().filter(f -> !f.equals(dir)).sorted(Comparator.reverseOrder()).forEach(f -> ofV(() -> Files.delete(f)));
     ofV(() -> Files.createDirectories(dir));
