@@ -46,13 +46,29 @@ flip(){
   if implicit "$1" "$2"; then u=unset; else u=set; fi
   gsettings set "$1" "$2" "$o"; back "$1" "$2" "$v" $u
 }
-xflip(){
-  v=$(xfconf-query -c "$1" -p "$2")
-  case "$v" in
-    true) xfconf-query -c "$1" -p "$2" -s false; xfconf-query -c "$1" -p "$2" -s true;;
-    false) xfconf-query -c "$1" -p "$2" -s true; xfconf-query -c "$1" -p "$2" -s false;;
-    *) xfconf-query -c "$1" -p "$2" -n -t bool -s true; xfconf-query -c "$1" -p "$2" -s false; xfconf-query -c "$1" -p "$2" -r;;
-  esac
+places(){
+  c=$XDG_CONFIG_HOME; [ -n "$c" ] || c=$HOME/.config
+  printf '%s\\n' "$HOME" "$HOME/Desktop"
+  for d in DESKTOP DOWNLOAD TEMPLATES PUBLICSHARE DOCUMENTS MUSIC PICTURES VIDEOS; do xdg-user-dir $d; done
+  sed -n 's|^XDG_[A-Z]*_DIR="\\(.*\\)"$|\\1|p' "$c/user-dirs.dirs" | sed "s|^\\$HOME|$HOME|"
+  sed -n 's|^file://\\([^ ]*\\).*|\\1|p' "$c/gtk-3.0/bookmarks" | LC_ALL=C awk 'function h(x){ return index("0123456789abcdef", tolower(x)) - 1 } { s=$0; o=""; while (match(s, /%[0-9A-Fa-f][0-9A-Fa-f]/)){ o=o substr(s, 1, RSTART-1) sprintf("%c", h(substr(s, RSTART+1, 1))*16 + h(substr(s, RSTART+2, 1))); s=substr(s, RSTART+3) } print o s }'
+}
+opened(){
+  k=$(places)
+  for fd in /proc/$1/fd/*; do [ "$(readlink "$fd")" = anon_inode:inotify ] && sed -n 's/^inotify.* ino:\\([0-9a-f]*\\) .*/\\1/p' "/proc/$1/fdinfo/${fd##*/}"; done | sort -u | while read i; do
+    f=$(find "$HOME" /media /mnt /run/media -xdev -type d -inum $((0x$i)) 2>/dev/null | head -n 1)
+    case "$f" in ''|*/.*) continue;; esac
+    printf '%s\\n' "$k" | grep -qxF "$f" || printf '%s\\n' "$f"
+  done
+}
+reopened(){
+  for p in $(pgrep -u "$me" -xi "$1"); do
+    a=$(tr '\\0' '\\n' < /proc/$p/cmdline | sed -n '2,$p' | grep '^-')
+    f=$(opened $p)
+    kill $p; i=0; while kill -0 $p && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+    if [ -n "$a" ]; then setsid "$1" $a </dev/null & sleep 2; fi
+    if [ -n "$f" ]; then printf '%s\\n' "$f" | tr '\\n' '\\0' | xargs -0 setsid "$1" </dev/null & fi
+  done
 }
 me=$(id -u)
 ended(){ i=0; while pgrep -u "$me" -x "$1" && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; }
@@ -62,12 +78,13 @@ nudge(){
   flip org.gtk.gtk4.Settings.FileChooser show-hidden; flip org.gtk.Settings.FileChooser show-hidden
   flip org.mate.caja.preferences show-backup-files
   flip org.gnome.shell.extensions.ding check-x11wayland; flip io.elementary.files.preferences show-local-thumbnails
-  if pgrep -u "$me" -x thunar || pgrep -u "$me" -x Thunar; then xflip thunar /misc-change-window-icon; fi
   if pgrep -u "$me" -x xfdesktop; then
-    s=/desktop-icons/style; v=$(xfconf-query -c xfce4-desktop -p $s); xfconf-query -c xfce4-desktop -p $s -n -t int -s 0; sleep 1
-    if [ -n "$v" ]; then xfconf-query -c xfce4-desktop -p $s -s "$v"; else xfconf-query -c xfce4-desktop -p $s -r; fi
+    case "$(xfdesktop --version | head -n 1)" in
+      *" 4.1"[0-8].*) s=/desktop-icons/style; v=$(xfconf-query -c xfce4-desktop -p $s); xfconf-query -c xfce4-desktop -p $s -n -t int -s 0; sleep 1
+        if [ -n "$v" ]; then xfconf-query -c xfce4-desktop -p $s -s "$v"; else xfconf-query -c xfce4-desktop -p $s -r; fi;;
+      *) xfdesktop --reload;;
+    esac
   fi
-  c=$XDG_CONFIG_HOME; [ -n "$c" ] || c=$HOME/.config; if [ -f "$c/lxqt/lxqt.conf" ]; then touch "$c/lxqt/lxqt.conf"; fi
   dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
@@ -75,6 +92,8 @@ nudge(){
   flock -u 9
 }
 nudge
+reopened thunar; reopened nemo
+if pgrep -u "$me" -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
 forget(){
   s=$XDG_STATE_HOME; [ -n "$s" ] || s=$HOME/.local/state; k=$s/kickerstaterc
   for n in $1; do
