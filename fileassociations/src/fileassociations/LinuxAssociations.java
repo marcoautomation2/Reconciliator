@@ -62,12 +62,18 @@ opened(){
   done
 }
 reopened(){
-  for p in $(pgrep -u "$me" -xi "$1"); do
+  n=$1
+  for p in $(pgrep -u "$me" -xi "$n"); do
     a=$(tr '\\0' '\\n' < /proc/$p/cmdline | sed -n '2,$p' | grep '^-')
     f=$(opened $p)
     kill $p; i=0; while kill -0 $p && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
-    if [ -n "$a" ]; then setsid "$1" $a </dev/null & sleep 2; fi
-    if [ -n "$f" ]; then printf '%s\\n' "$f" | tr '\\n' '\\0' | xargs -0 setsid "$1" </dev/null & fi
+    if [ -n "$a" ]; then setsid "$n" $a </dev/null & sleep 2; fi
+    [ -n "$f" ] || continue
+    set --
+    while IFS= read -r d; do set -- "$@" "$d"; done <<END
+$f
+END
+    setsid "$n" "$@" </dev/null &
   done
 }
 me=$(id -u)
@@ -78,13 +84,6 @@ nudge(){
   flip org.gtk.gtk4.Settings.FileChooser show-hidden; flip org.gtk.Settings.FileChooser show-hidden
   flip org.mate.caja.preferences show-backup-files
   flip org.gnome.shell.extensions.ding check-x11wayland; flip io.elementary.files.preferences show-local-thumbnails
-  if pgrep -u "$me" -x xfdesktop; then
-    case "$(xfdesktop --version | head -n 1)" in
-      *" 4.1"[0-8].*) s=/desktop-icons/style; v=$(xfconf-query -c xfce4-desktop -p $s); xfconf-query -c xfce4-desktop -p $s -n -t int -s 0; sleep 1
-        if [ -n "$v" ]; then xfconf-query -c xfce4-desktop -p $s -s "$v"; else xfconf-query -c xfce4-desktop -p $s -r; fi;;
-      *) xfdesktop --reload;;
-    esac
-  fi
   dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
@@ -93,6 +92,12 @@ nudge(){
 }
 nudge
 reopened thunar; reopened nemo
+if pgrep -u "$me" -x xfdesktop; then
+  case "$(xfdesktop --version | head -n 1)" in
+    *" 4.1"[0-8].*) p=$(pgrep -u "$me" -x xfdesktop); a=$(tr '\\0' ' ' < /proc/$p/cmdline); kill $p; i=0; while kill -0 $p && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; setsid $a </dev/null &;;
+    *) xfdesktop --reload;;
+  esac
+fi
 if pgrep -u "$me" -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
 forget(){
   s=$XDG_STATE_HOME; [ -n "$s" ] || s=$HOME/.local/state; k=$s/kickerstaterc
