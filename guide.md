@@ -227,7 +227,7 @@ A call that changes nothing does not change the screen.
 |---|---|
 | Linux with GNOME (also Ubuntu), Cinnamon, MATE, Xfce, LXQt, Pantheon; the file managers Files, Nemo, Caja, Thunar, PCManFM-Qt on Sway, i3 or Hyprland | The open windows of the file manager draw their icons again; they do not close. The icons on the desktop change too. |
 | Linux with KDE Plasma 5 or 6 | The panels and the icons on the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
-| Linux with COSMIC | The icons on the desktop disappear and then come back. Each open window of the file manager closes and opens again, possibly on another folder; a copy or a move that the file manager is doing at that moment stops. |
+| Linux with COSMIC | The icons on the desktop disappear and then come back. Each open window of the file manager closes and opens again, possibly on another folder; a copy, a move or a delete that the file manager is doing at that moment stops part way, so some files are done and the others are not. |
 | Windows | Still to be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
 | macOS | Still to be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
 
