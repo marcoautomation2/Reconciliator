@@ -244,6 +244,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     if (Files.isDirectory(home("mime"))){ run.accept(List.of("update-mime-database", home("mime").toString())); }
     indexed(home("applications"), touched);
     tidy();
+    if (desktops().contains("KDE")){ run.accept(List.of("kbuildsycoca"+Objects.requireNonNull(env.apply("KDE_SESSION_VERSION")))); }
   }
   private static void refreshed(List<Extension> extensions, List<Path> changed){
     var gone= changed.stream().filter(p -> p.getParent().equals(home("applications")) && !Files.exists(p)).map(p -> p.getFileName().toString()).toList();
@@ -441,10 +442,9 @@ MimeType=%s
   private static List<Path> configDirs(){ return dirs("XDG_CONFIG_DIRS", List.of(Path.of("/etc/xdg"))); }
   private static List<Path> appDirs(){ return Util.push(dataHome(), dataDirs()).stream().map(d -> d.resolve("applications")).toList(); }
   private static List<String> listNames(){
-    var prefixed= Stream.of(Objects.requireNonNullElse(env.apply("XDG_CURRENT_DESKTOP"), "").split(":"))
-      .filter(de -> !de.isEmpty()).map(de -> de.toLowerCase(Locale.ROOT)+"-mimeapps.list").toList();
-    return Util.push(prefixed, "mimeapps.list");
+    return Util.push(desktops().stream().map(de -> de.toLowerCase(Locale.ROOT)+"-mimeapps.list").toList(), "mimeapps.list");
   }
+  private static List<String> desktops(){ return Stream.of(Objects.requireNonNullElse(env.apply("XDG_CURRENT_DESKTOP"), "").split(":")).filter(de -> !de.isEmpty()).toList(); }
   private static List<Path> choiceFiles(){
     return Stream.of(List.of(configHome()), configDirs(), appDirs()).flatMap(List::stream)
       .flatMap(root -> listNames().stream().map(root::resolve)).toList();

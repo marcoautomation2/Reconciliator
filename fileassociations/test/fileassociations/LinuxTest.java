@@ -198,6 +198,47 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertTrue(Files.exists(other));
     assertEquals("[Default Applications]\n", read(config));
   }
+  @Test void onKdeEachChangeRebuildsTheDatabaseOfProgramsOfThatPlasma(){
+    if (!Util.isLinux()){ return; }
+    var desk= LinuxAssociations.env;
+    var real= LinuxAssociations.run;
+    var ran= new java.util.ArrayList<String>();
+    try{
+      for (var version : List.of("5", "6")){
+        LinuxAssociations.env = k -> k.equals("XDG_CURRENT_DESKTOP") ? "KDE" : k.equals("KDE_SESSION_VERSION") ? version : desk.apply(k);
+        LinuxAssociations.run = c -> { ran.add(c.getFirst()); if (c.getFirst().equals("update-mime-database")){ real.accept(c); } };
+        var o= rig.objective(one, "editor", Integer.parseInt(version));
+        rig.fa(true).setExtensions(family, List.of(o), List.of());
+        assertEquals(List.of(o), rig.fa(true).associations(family));
+        rig.fa(true).releaseExtensions(family, List.of(one));
+        rig.fa(true).setExtensions(family, List.of(o), List.of());
+        rig.fa(true).eradicateAll(family);
+      }
+      assertEquals(List.of("update-mime-database", "update-mime-database", "kbuildsycoca5", "update-mime-database", "kbuildsycoca5",
+        "update-mime-database", "update-mime-database", "kbuildsycoca5", "update-mime-database", "kbuildsycoca5",
+        "update-mime-database", "update-mime-database", "kbuildsycoca6", "update-mime-database", "kbuildsycoca6",
+        "update-mime-database", "update-mime-database", "kbuildsycoca6", "update-mime-database", "kbuildsycoca6"), ran);
+      ran.clear();
+      rig.fa(true).eradicateAll(family);
+      assertEquals(List.of(), ran);
+    }
+    finally{
+      LinuxAssociations.env = desk;
+      LinuxAssociations.run = real;
+    }
+  }
+  @Test void onDesksOtherThanKdeNoDatabaseOfProgramsIsRebuilt(){
+    if (!Util.isLinux()){ return; }
+    var real= LinuxAssociations.run;
+    var ran= new java.util.ArrayList<String>();
+    try{
+      LinuxAssociations.run = c -> { ran.add(c.getFirst()); real.accept(c); };
+      rig.fa(true).setExtensions(family, List.of(rig.objective(one, "editor", 1)), List.of());
+      rig.fa(true).eradicateAll(family);
+      assertEquals(List.of("update-mime-database", "update-mime-database", "update-mime-database"), ran);
+    }
+    finally{ LinuxAssociations.run = real; }
+  }
   @Test void aToolOfTheDeskThatFailsIsABrokenEnvironment(){
     if (!Util.isLinux()){ return; }
     assertEquals("Broken Environment", assertThrows(Error.class, () -> LinuxAssociations.req(List.of("false"))).getMessage());
