@@ -70,8 +70,9 @@ final class WindowsAssociations implements Desk{
     return List.copyOf(res);
   }
   private static List<String> progIds(FamilyId f){ return subkeys(classes.substring(0, classes.length() - 1)).stream().filter(k -> k.startsWith(f.name()+".") && k.substring(f.name().length() + 1).matches("[a-z0-9]{1,14}")).toList(); }
-  public List<String> notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
-    return objectives.stream().flatMap(o -> choices("."+o.extension().name())).flatMap(k -> tree(k).stream()).filter(k -> !deletable(k)).toList();
+  public Refusal notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
+    var blocked= objectives.stream().map(Objective::extension).filter(e -> choices("."+e.name()).flatMap(k -> tree(k).stream()).anyMatch(k -> !deletable(k))).toList();
+    return new Refusal(List.of(), blocked);
   }
   public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
     for (var o : objectives){
@@ -100,8 +101,9 @@ final class WindowsAssociations implements Desk{
     previous.ifPresent(p -> res.add(new Entry(classes+progId, previousValue, p)));
     return List.copyOf(res);
   }
-  public List<String> notAbleToRelease(FamilyId f, Predicate<Extension> released){
-    return chosen(f, released).stream().filter(k -> !deletable(k)).toList();
+  public Refusal notAbleToRelease(FamilyId f, Predicate<Extension> released){
+    var keys= chosen(f, released).stream().filter(k -> !deletable(k)).map(k -> k.substring(fileExts.length() + 1, k.indexOf('\\', fileExts.length())));
+    return new Refusal(List.of(), keys.map(e -> e.toLowerCase(java.util.Locale.ROOT)).filter(e -> e.matches("[a-z0-9]{1,14}")).distinct().map(Extension::new).toList());
   }
   public void release(FamilyId f, Predicate<Extension> released, boolean refresh){
     var gone= progIds(f).stream().filter(p -> released.test(new Extension(p.substring(f.name().length() + 1)))).toList();

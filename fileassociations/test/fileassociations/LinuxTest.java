@@ -103,14 +103,14 @@ X-FileAssociations-Picture-fassoctwo=%s
     var etc= rig.root.resolve("etc/mimeapps.list");
     Util.write(etc, "[Default Applications]\napplication/x-fassoctest-fassocone=viewer.desktop\n");
     var before= rig.snapshot();
-    withReadOnly(etc, () -> assertEquals("NotAble fassoctest [fassocone] ["+etc+"]", refused(() -> rig.fa(true).setExtensions(family, List.of(), List.of(rig.objective(one, "editor", 1))))));
+    withReadOnly(etc, () -> assertEquals("NotAble fassoctest [fassocone] ["+etc+"] []", refused(() -> rig.fa(true).setExtensions(family, List.of(), List.of(rig.objective(one, "editor", 1))))));
     assertEquals(before, rig.snapshot());
     assertEquals(List.of(), rig.asked);
   }
   @Test void aTypeOfTheHighestWeightIsNotAble(){
     if (!Util.isLinux()){ return; }
     Util.write(rig.root.resolve("sys/mime/globs2"), "100:text/x-top:*.fassocthree\n");
-    assertEquals("NotAble fassoctest [fassocthree] [text/x-top]", refused(() -> rig.fa(true).setExtensions(family, List.of(rig.objective(three, "editor", 1)), List.of())));
+    assertEquals("NotAble fassoctest [fassocthree] [] [fassocthree]", refused(() -> rig.fa(true).setExtensions(family, List.of(rig.objective(three, "editor", 1)), List.of())));
   }
   @Test void aFolderThatCanNotBeWrittenIsNotAble(){
     if (!Util.isLinux()){ return; }
@@ -119,8 +119,8 @@ X-FileAssociations-Picture-fassoctwo=%s
     var apps= home("applications");
     var before= rig.snapshot();
     withReadOnly(apps, () -> {
-      assertEquals("NotAble fassoctest [fassoctwo] ["+apps+"]", refused(() -> rig.fa(true).setExtensions(family, List.of(rig.objective(two, "editor", 2)), List.of())));
-      assertEquals("NotAble fassoctest [fassocone] ["+apps+"]", refused(() -> rig.fa(true).eradicateAll(family)));
+      assertEquals("NotAble fassoctest [fassoctwo] ["+apps+"] []", refused(() -> rig.fa(true).setExtensions(family, List.of(rig.objective(two, "editor", 2)), List.of())));
+      assertEquals("NotAble fassoctest [fassocone] ["+apps+"] []", refused(() -> rig.fa(true).eradicateAll(family)));
     });
     assertEquals(before, rig.snapshot());
   }

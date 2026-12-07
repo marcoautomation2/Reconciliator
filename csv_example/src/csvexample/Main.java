@@ -59,7 +59,8 @@ public final class Main{
   static FileAssociations fileAssociations(){
     return new FileAssociations(
       (_, os) -> new Refused("CSV Example does not open "+shown(os)+": the permission was refused."),
-      (_, os, places) -> new Refused("The desk does not let CSV Example open "+shown(os)+". These places of the desk can not be changed:\n"+String.join("\n", places)),
+      (_, os, notWritable, blocked) -> new Refused("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
+        +blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining())),
       (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
       (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
       (_, o, wrong) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),

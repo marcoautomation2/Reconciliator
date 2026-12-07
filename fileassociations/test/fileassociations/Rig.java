@@ -99,7 +99,7 @@ final class Rig implements AutoCloseable{
   FileAssociations fa(boolean answer){
     return new FileAssociations(
       (f, os) -> new IllegalStateException("Refused "+f.name()+" "+shown(os)),
-      (f, os, places) -> new IllegalStateException("NotAble "+f.name()+" "+shown(os)+" "+places),
+      (f, os, notWritable, blocked) -> new IllegalStateException("NotAble "+f.name()+" "+shown(os)+" "+notWritable+" "+blocked.stream().map(Extension::name).toList()),
       (f, o) -> new IllegalStateException("ReservedExtension "+f.name()+" "+o.extension().name()),
       (f, o) -> new IllegalStateException("NoProgram "+f.name()+" "+o.program()),
       (f, o, wrong) -> new IllegalStateException("NoPicture "+f.name()+" "+o.picture().getFileName()+" "+wrong),

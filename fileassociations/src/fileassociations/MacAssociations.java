@@ -68,16 +68,16 @@ final class MacAssociations implements Desk{
       .map(l -> new Item(new Objective(new Extension(l.group(1)), program, Path.of(new String(HexFormat.of().parseHex(l.group(4)), UTF_8))), l.group(2), l.group(3))).toList();
   }
   private static List<Item> items(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream()).toList(); }
-  public List<String> notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
+  public Refusal notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var held= associations(f, fa);
-    var covered= objectives.stream().flatMap(o -> others(o.extension()).stream().filter(d -> tags.apply(d.type()).stream().map(t -> t.toLowerCase(Locale.ROOT)).filter(t -> !t.equals(o.extension().name()))
-      .anyMatch(t -> Stream.concat(objectives.stream(), held.stream()).noneMatch(x -> x.extension().name().equals(t) && x.program().equals(o.program()) && x.picture().equals(o.picture())))).map(Declared::type));
-    return Stream.concat(covered, unwritable(f)).distinct().toList();
+    var covered= objectives.stream().filter(o -> others(o.extension()).stream().filter(d -> tags.apply(d.type()).stream().map(t -> t.toLowerCase(Locale.ROOT)).filter(t -> !t.equals(o.extension().name()))
+      .anyMatch(t -> Stream.concat(objectives.stream(), held.stream()).noneMatch(x -> x.extension().name().equals(t) && x.program().equals(o.program()) && x.picture().equals(o.picture())))).findAny().isPresent()).map(Objective::extension).toList();
+    return new Refusal(unwritable(f), covered);
   }
-  public List<String> notAbleToRelease(FamilyId f, Predicate<Extension> released){ return unwritable(f).toList(); }
-  private static Stream<String> unwritable(FamilyId f){
+  public Refusal notAbleToRelease(FamilyId f, Predicate<Extension> released){ return new Refusal(unwritable(f), List.of()); }
+  private static List<Path> unwritable(FamilyId f){
     var places= Stream.concat(Stream.of(home, choices()), bundles(f).stream().flatMap(b -> Util.tree(b).stream().filter(Files::isDirectory)));
-    return places.filter(p -> Files.exists(p) ? !Files.isWritable(p) : !LinuxAssociations.writableForCreation(p)).map(Path::toString);
+    return places.filter(p -> Files.exists(p) ? !Files.isWritable(p) : !LinuxAssociations.writableForCreation(p)).toList();
   }
   private static Optional<Declared> others(Extension e){ return declared.apply(e.name()).stream().filter(d -> !d.bundle().startsWith(home)).findFirst(); }
   public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){

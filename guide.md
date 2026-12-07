@@ -57,7 +57,8 @@ This is the one of the example program:
 static FileAssociations fileAssociations(){
   return new FileAssociations(
     (_, os) -> new Refused("CSV Example does not open "+shown(os)+": the permission was refused."),
-    (_, os, places) -> new Refused("The desk does not let CSV Example open "+shown(os)+". These places of the desk can not be changed:\n"+String.join("\n", places)),
+    (_, os, notWritable, blocked) -> new Refused("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
+      +blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining())),
     (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
     (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
     (_, o, wrong) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
@@ -72,7 +73,7 @@ Each error function receives the `FamilyId` of the call first.
 | Error | The call ends with this error when | What the function receives after the `FamilyId` |
 |---|---|---|
 | Refused | the person answered no to the question | the Objectives of the question |
-| NotAble | the desk does not let the library make the change | the Objectives of the change, and the places of the desk that can not be changed |
+| NotAble | the desk does not let the library make the change | the Objectives of the change, the files and folders that can not be written, and the extensions whose setting the desk keeps for itself |
 | ReservedExtension | an Objective names an extension that the desk keeps for itself: `http`, `https`, `htm`, `html`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `app`, `pkg`, `mpkg` | that Objective |
 | NoProgram | no program file is at the path of the program of an Objective | that Objective |
 | NoPicture | the picture of an Objective is not a file, is neither an SVG file nor a PNG file, or is a PNG file that can not be read or is not square | that Objective, and what is wrong with the picture, as words that follow the path of the picture in a sentence |
@@ -190,7 +191,7 @@ static void unregister(){ fileAssociations().eradicateAll(familyId); }
 For each extension they take away, the two calls also take away the choices that the person made by hand for the programs of the `FamilyId`, so that a double click on such a file does not start those programs any more.
 Afterwards a double click starts the program that opened those files before the first `setExtensions`; on Windows, and maybe on macOS, the desk asks the person which program to start when the person had chosen a program by hand before.
 A call that has nothing to take away changes nothing.
-The two calls end with NotAble when a place of the desk that they must change can not be changed; then nothing has changed.
+The two calls end with NotAble when a file or folder that they must change can not be written, or when the desk does not let a program remove a choice the person made by hand; then nothing has changed.
 
 ## Reading: `associations`
 

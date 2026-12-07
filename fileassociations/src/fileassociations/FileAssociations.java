@@ -28,7 +28,7 @@ public record FileAssociations(
     BiFunction<Path,List<Integer>,byte[]> svgToIco,
     BiFunction<Path,List<Integer>,byte[]> pngToIco,
     Predicate<List<Objective>> ask){
-  public interface NotAble{ RuntimeException of(FamilyId familyId, List<Objective> objectives, List<String> places); }
+  public interface NotAble{ RuntimeException of(FamilyId familyId, List<Objective> objectives, List<Path> notWritable, List<Extension> blocked); }
   public interface NoPicture{ RuntimeException of(FamilyId familyId, Objective objective, String wrong); }
   public static final String openedByDesk= "OpenedByDesk";
   public static final List<String> reservedExtensions= List.of("http", "https", "htm", "html", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "app", "pkg", "mpkg");
@@ -47,8 +47,8 @@ public record FileAssociations(
     var held= desk.associations(familyId, this);
     var todo= all.stream().filter(o -> !held.contains(o)).toList();
     if (todo.isEmpty()){ return; }
-    var places= desk.notAble(familyId, todo, this);
-    if (!places.isEmpty()){ throw notAble.of(familyId, todo, places); }
+    var refusal= desk.notAble(familyId, todo, this);
+    if (!refusal.none()){ throw notAble.of(familyId, todo, refusal.notWritable(), refusal.blocked()); }
     var question= asked.stream().filter(todo::contains).toList();
     if (!question.isEmpty() && !ask.test(question)){ throw refused.apply(familyId, question); }
     desk.commit(familyId, todo, this);
@@ -60,8 +60,8 @@ public record FileAssociations(
   public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true)); }
   private void released(FamilyId familyId, Predicate<Extension> released){
     var held= associations(familyId).stream().filter(o -> released.test(o.extension())).toList();
-    var places= desk.notAbleToRelease(familyId, released);
-    if (!places.isEmpty()){ throw notAble.of(familyId, held, places); }
+    var refusal= desk.notAbleToRelease(familyId, released);
+    if (!refusal.none()){ throw notAble.of(familyId, held, refusal.notWritable(), refusal.blocked()); }
     desk.release(familyId, released, !held.isEmpty());
   }
   public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId, this).stream().sorted((a, b) -> a.extension().name().compareTo(b.extension().name())).toList(); }

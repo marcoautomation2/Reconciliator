@@ -149,22 +149,22 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var mine= c.section().equals("[Default Applications]") || c.section().equals("[Added Associations]");
     return !c.key().equals(lower(type)) || mine && c.values().equals(List.of(entry));
   }
-  public List<String> notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
+  public Refusal notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var globs= globs(f);
-    var heaviest= objectives.stream().flatMap(o -> globs.stream().filter(g -> g.weight() >= 100 && g.matches(o.extension()))).map(Glob::type);
+    var heaviest= objectives.stream().map(Objective::extension).filter(e -> globs.stream().anyMatch(g -> g.weight() >= 100 && g.matches(e))).toList();
     var types= objectives.stream().map(o -> Map.entry(typeOf(f, o.extension()), entryFile(f, o.program()).getFileName().toString())).toList();
     var chosen= choices().stream().filter(c -> types.stream().anyMatch(t -> !kept(c, t.getKey(), t.getValue()))).map(Choice::file);
-    return Stream.of(heaviest, unwritable(f, chosen)).flatMap(s -> s).distinct().toList();
+    return new Refusal(unwritable(f, chosen), heaviest);
   }
-  public List<String> notAbleToRelease(FamilyId f, Predicate<Extension> released){
+  public Refusal notAbleToRelease(FamilyId f, Predicate<Extension> released){
     var r= released(f, released);
     var chosen= choices().stream().filter(c -> !forgotten(c, r).equals(Optional.of(c.line()))).map(Choice::file);
-    return unwritable(f, Stream.concat(chosen, r.hand().keySet().stream().flatMap(p -> Stream.of(p, p.getParent())))).toList();
+    return new Refusal(unwritable(f, Stream.concat(chosen, r.hand().keySet().stream().flatMap(p -> Stream.of(p, p.getParent())))), List.of());
   }
-  private static Stream<String> unwritable(FamilyId f, Stream<Path> edited){
+  private static List<Path> unwritable(FamilyId f, Stream<Path> edited){
     var targets= Stream.concat(Stream.of(home("applications"), home("mime/packages"), home("fileassociations")), sizes.stream().map(s -> iconFile(s, "x").getParent()));
     var owned= owned(f).stream().flatMap(p -> Stream.of(p, p.getParent()));
-    return Stream.of(targets, owned, edited).flatMap(s -> s).distinct().filter(p -> Files.exists(p) ? !Files.isWritable(p) : !writableForCreation(p)).map(Path::toString);
+    return Stream.of(targets, owned, edited).flatMap(s -> s).distinct().filter(p -> Files.exists(p) ? !Files.isWritable(p) : !writableForCreation(p)).toList();
   }
   public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var current= declared(f);

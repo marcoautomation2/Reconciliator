@@ -40,7 +40,7 @@ final class ImagesTest{
     var svg= rig.svg(0x0000ff);
     var png= rig.picture(0x0000ff);
     var asked= new ArrayList<String>();
-    var fa= new FileAssociations((_, _) -> null, (_, _, _) -> null, (_, _) -> null, (_, _) -> null, (_, _, _) -> null,
+    var fa= new FileAssociations((_, _) -> null, (_, _, _, _) -> null, (_, _) -> null, (_, _) -> null, (_, _, _) -> null,
       (p, s) -> { asked.add("svgToPng "+p.getFileName()+" "+s); return new byte[]{1}; },
       (p, s) -> { asked.add("svgToIco "+p.getFileName()+" "+s); return new byte[]{2}; },
       (p, s) -> { asked.add("pngToIco "+p.getFileName()+" "+s); return new byte[]{3}; }, _ -> true);
