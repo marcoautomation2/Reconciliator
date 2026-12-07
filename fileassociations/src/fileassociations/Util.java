@@ -3,16 +3,27 @@ package fileassociations;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemoryLayout;
+import java.lang.foreign.SymbolLookup;
+import java.lang.invoke.MethodHandle;
 import java.net.URI;
+import java.nio.charset.MalformedInputException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -45,23 +56,26 @@ final class Util{
     for (var i= 0; i < raw.length(); i += raw.charAt(i) == '%' ? 3 : 1){ out.write(raw.charAt(i) == '%' ? Integer.parseInt(raw.substring(i + 1, i + 3), 16) : raw.charAt(i)); }
     return out.toByteArray();
   }
-  static Path path(byte[] bytes){
-    if (isWindows()){ return Path.of(windowsString(bytes)); }
+  static Optional<Path> path(byte[] bytes){
+    var nul= IntStream.range(0, bytes.length).anyMatch(i -> bytes[i] == 0);
+    if (nul || bytes.length == 0){ return Optional.empty(); }
+    if (isWindows()){ return Optional.of(Path.of(windowsString(bytes))).filter(Path::isAbsolute); }
+    if (bytes[0] != '/'){ return Optional.empty(); }
     var raw= IntStream.range(0, bytes.length).mapToObj(i -> bytes[i] == '/' ? "/" : "%%%02X".formatted(bytes[i] & 0xff));
-    return Path.of(URI.create("file://"+join(raw, "", "", "")));
+    return Optional.of(Path.of(URI.create("file://"+join(raw, "", "", ""))));
   }
-  private static byte[] windowsBytes(String s){
+  static byte[] windowsBytes(String s){
     var res= new byte[2*s.length()];
     for (var i= 0; i < s.length(); i += 1){ res[2*i] = (byte)s.charAt(i); res[2*i+1] = (byte)(s.charAt(i) >> 8); }
     return res;
   }
-  private static String windowsString(byte[] b){
+  static String windowsString(byte[] b){
     var res= new StringBuilder();
     for (var i= 0; i + 1 < b.length; i += 2){ res.append((char)((b[i] & 0xff) | (b[i+1] & 0xff) << 8)); }
     return res.toString();
   }
   static String hex(Path p){ return HexFormat.of().formatHex(bytes(p)); }
-  static Path unhex(String hex){ return path(HexFormat.of().parseHex(hex)); }
+  static Optional<Path> unhex(String hex){ return path(HexFormat.of().parseHex(hex)); }
   static byte[] launcher(Path program, String arguments){
     var out= new ByteArrayOutputStream();
     out.writeBytes(utf8("#!/bin/sh\nexec '"));
@@ -75,7 +89,6 @@ final class Util{
   static String join(List<?> parts, String start, String sep, String end){ return join(parts.stream(), start, sep, end); }
   static <T> List<T> push(List<T> a, List<T> b){ return Stream.concat(a.stream(), b.stream()).toList(); }
   static <T> List<T> push(List<T> a, T b){ return Util.<T>push(a, List.of(b)); }
-  static <T> List<T> push(T a, List<T> b){ return Util.<T>push(List.of(a), b); }
   static List<Path> entries(Path dir){
     if (!Files.isDirectory(dir)){ return List.of(); }
     return of(() -> { try (var s= Files.list(dir)){ return s.sorted().toList(); } });
@@ -85,14 +98,36 @@ final class Util{
     return of(() -> { try (var s= Files.walk(root)){ return s.toList(); } });
   }
   static void rmTree(Path root){ tree(root).stream().sorted(Comparator.reverseOrder()).forEach(f -> ofV(() -> Files.delete(f))); }
+  static byte[] content(Path file){ return Files.isRegularFile(file) ? of(() -> Files.readAllBytes(file)) : new byte[0]; }
+  static List<String> lines(Path file){
+    if (!Files.isRegularFile(file)){ return List.of(); }
+    try{ return Files.readAllLines(file); }
+    catch (MalformedInputException _){ return List.of(); }
+    catch (IOException e){ throw new UncheckedIOException(e); }
+  }
   static void write(Path file, String content){ write(file, utf8(content)); }
   static void write(Path file, byte[] content){
-    ofV(() -> Files.createDirectories(file.toAbsolutePath().getParent()));
-    ofV(() -> Files.write(file, content));
+    var target= Files.exists(file) ? of(file::toRealPath) : file.toAbsolutePath();
+    ofV(() -> Files.createDirectories(target.getParent()));
+    var next= of(() -> Files.createTempFile(target.getParent(), target.getFileName().toString(), ".fileassociations"));
+    ofV(() -> Files.write(next, content));
+    if (Files.exists(target) && !isWindows()){ ofV(() -> Files.setPosixFilePermissions(next, Files.getPosixFilePermissions(target))); }
+    ofV(() -> Files.move(next, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE));
   }
-  static boolean writableForCreation(Path p){
+  static boolean changeable(Path p){
+    if (Files.isRegularFile(p)){ return Files.isWritable(p) && Files.isWritable(p.getParent()); }
     return Stream.iterate(p, Objects::nonNull, Path::getParent).filter(Files::exists).findFirst().filter(Files::isWritable).isPresent();
   }
+  private static final Map<List<Object>,MethodHandle> handles= new ConcurrentHashMap<>();
+  @SuppressWarnings("restricted")
+  static Object call(SymbolLookup lib, String function, MemoryLayout res, MemoryLayout[] layouts, Object... args){
+    var type= res == null ? FunctionDescriptor.ofVoid(layouts) : FunctionDescriptor.of(res, layouts);
+    var handle= handles.computeIfAbsent(List.of(function, type), _ -> Linker.nativeLinker().downcallHandle(lib.find(function).orElseThrow(), type));
+    try{ return handle.invokeWithArguments(args); }
+    catch (Throwable e){ throw new AssertionError(e); }
+  }
+  @SuppressWarnings("restricted")
+  static SymbolLookup library(String name){ return SymbolLookup.libraryLookup(name, Arena.global()); }
   private static final class OwnScope{
     static final List<String> prefix= isLinux() && Files.isDirectory(Path.of("/run/systemd/system")) ? of() : List.of();
     private static List<String> of(){

@@ -15,11 +15,11 @@ import java.util.Optional;
 import javax.imageio.ImageIO;
 
 final class Images{
-  private static final List<Integer> icoSizes= List.of(16, 20, 24, 32, 40, 48, 64, 256);
   private static final List<Map.Entry<String,Integer>> icnsTypes= List.of(Map.entry("icp4", 16), Map.entry("icp5", 32), Map.entry("icp6", 64), Map.entry("ic07", 128), Map.entry("ic08", 256),
     Map.entry("ic09", 512), Map.entry("ic10", 1024), Map.entry("ic11", 32), Map.entry("ic12", 64), Map.entry("ic13", 256), Map.entry("ic14", 512));
   static Optional<String> wrong(Path picture){
     if (!Files.isRegularFile(picture)){ return Optional.of("is not a file"); }
+    if (!Files.isReadable(picture)){ return Optional.of("can not be read"); }
     if (isSvg(picture)){ return Optional.empty(); }
     if (!Util.lower(picture.getFileName().toString()).endsWith(".png")){ return Optional.of("is neither an SVG file nor a PNG file"); }
     var image= read(picture);
@@ -33,7 +33,7 @@ final class Images{
     if (isSvg(picture)){ return fa.svgToPng().apply(picture, size); }
     return read(picture).map(i -> png(scaled(i, size)));
   }
-  static Optional<byte[]> ico(FileAssociations fa, Path picture){ return (isSvg(picture) ? fa.svgToIco() : fa.pngToIco()).apply(picture, icoSizes); }
+  static Optional<byte[]> ico(FileAssociations fa, Path picture){ return (isSvg(picture) ? fa.svgToIco() : fa.pngToIco()).apply(picture, FileAssociations.windowsIconSizes); }
   static Optional<byte[]> icns(FileAssociations fa, Path picture){
     var out= new ByteArrayOutputStream();
     for (var t : icnsTypes){
