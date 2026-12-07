@@ -13,21 +13,21 @@ final class DeployExample{
     var modules= Build.libraryJar+File.pathSeparator+Build.svgJar;
     Build.tool("javac", Build.with(List.of("--release", "22", "-d", classes.toString(), "--module-path", modules), Build.sources(Path.of("csv_example", "src"))));
     for (var icon : List.of("spreadsheet.svg", "database.svg")){
-      try{ Files.copy(Path.of("csv_example", "src", "csvExample", icon), classes.resolve("csvExample").resolve(icon)); }
+      try{ Files.copy(Path.of("csv_example", "src", "csvexample", icon), classes.resolve("csvexample").resolve(icon)); }
       catch (IOException e){ throw new UncheckedIOException(e); }
     }
     var jar= Build.out.resolve("csv_example.jar");
     jar.toFile().delete();
-    Build.tool("jar", List.of("--create", "--file", jar.toString(), "--main-class", "csvExample.Main", "-C", classes.toString(), "."));
+    Build.tool("jar", List.of("--create", "--file", jar.toString(), "--main-class", "csvexample.Main", "-C", classes.toString(), "."));
     var icons= Build.out.resolve("icons");
-    var made= Build.java(List.of("--module-path", modules, "--add-modules", "reconciliator,com.github.weisj.jsvg", Path.of("build", "IconFiles.java").toString(),
-      Path.of("csv_example", "src", "csvExample", "spreadsheet.svg").toString(), icons.toString()));
+    var made= Build.java(List.of("--module-path", modules, "--add-modules", "fileassociations,com.github.weisj.jsvg", Path.of("build", "IconFiles.java").toString(),
+      Path.of("csv_example", "src", "csvexample", "spreadsheet.svg").toString(), icons.toString()));
     if (made != 0){ throw new Error("build/IconFiles.java ended with "+made); }
     var os= System.getProperty("os.name");
     var icon= icons.resolve(os.startsWith("Windows") ? "icon.ico" : os.startsWith("Mac") ? "icon.icns" : "icon.png");
     Build.fresh(Build.out.resolve("csv_example"));
     Build.out.resolve("csv_example").toFile().delete();
-    Build.tool("jpackage", List.of("--type", "app-image", "--name", "csv_example", "--dest", Build.out.toString(), "--icon", icon.toString(), "--java-options", "--enable-native-access=reconciliator",
-      "--module-path", jar+File.pathSeparator+modules, "--module", "csv_example/csvExample.Main"));
+    Build.tool("jpackage", List.of("--type", "app-image", "--name", "csv_example", "--dest", Build.out.toString(), "--icon", icon.toString(), "--java-options", "--enable-native-access=fileassociations",
+      "--module-path", jar+File.pathSeparator+modules, "--module", "csv_example/csvexample.Main"));
   }
 }

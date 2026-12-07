@@ -1,7 +1,7 @@
-package reconciliator;
+package fileassociations;
 
-import static reconciliator.Reconciliator.baseName;
-import static reconciliator.Reconciliator.same;
+import static fileassociations.FileAssociations.baseName;
+import static fileassociations.FileAssociations.same;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -130,7 +130,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     takenOver.forEach(e -> untaken.put(e, chosen.stream().filter(f -> !Files.isWritable(f) && lines(f).stream().anyMatch(l -> keyed(l, Set.of(typeOf(identity, e))))).map(Path::toString).toList()));
     var globs= globs(belongsToFamily);
     extensions.stream().map(Icon::extension).filter(e -> weight(e, globs) > 100).forEach(e -> untaken.put(e, systemTypes(e, globs).toList()));
-    Reconciliator.refuseUntaken(untaken, notTaken);
+    FileAssociations.refuseUntaken(untaken, notTaken);
     var unwritable= registrations().stream().filter(f -> existing.contains(identityOf(f)))
       .flatMap(f -> Stream.of(f, f.getParent())).distinct().filter(f -> !Files.isWritable(f));
     var targets= (extensions.isEmpty() && existing.isEmpty()) ? Stream.<Path>of()
@@ -305,7 +305,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
   private static Map<Path,byte[]> wanted(String identity, String name, Path command, List<Icon> extensions, byte[] programPng, List<Glob> globs){
     var res= new LinkedHashMap<Path,byte[]>();
     var body= new StringBuilder();
-    var kept= icons().stream().map(Reconciliator::baseName).toList();
+    var kept= icons().stream().map(FileAssociations::baseName).toList();
     var named= named(identity);
     for (var icon : extensions){
       var bytes= icon.png();
@@ -333,7 +333,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     tidy();
   }
   private static final List<String> generated= List.of("aliases", "generic-icons", "globs", "globs2", "icons", "magic", "mime.cache", "subclasses", "treemagic", "types", "version", "XMLnamespaces");
-  private static Path made(){ return dataHome().resolve("reconciliator.made"); }
+  private static Path made(){ return dataHome().resolve("fileassociations.made"); }
   private static void made(String what, boolean now){
     var all= new ArrayList<>(lines(made()));
     if (now == all.contains(what)){ return; }
@@ -376,7 +376,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
       +"<glob pattern=\"*%s\" weight=\"%s\"/>%s<icon name=\"%s\"/><generic-icon name=\"%s\"/></mime-type>\n")
       .formatted(typeOf(identity, ext), ext, weight(ext, globs), subclass, icon, icon);
   }
-  private static final String mark= "X-Reconciliator=true";
+  private static final String mark= "X-FileAssociations=true";
   public static String desktopEntry(String identity, String name, String command, String windowClass, List<String> types){
     return """
 [Desktop Entry]

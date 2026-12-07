@@ -1,6 +1,6 @@
-# Reconciliator: user guide
+# FileAssociations: user guide
 
-Reconciliator is a small Java library.
+FileAssociations is a small Java library.
 A program calls it to tell the desk of the person two things:
 which files the program opens, and which icon those files show.
 A second call takes all of that away again, as if the program had never been on the machine.
@@ -9,7 +9,7 @@ In this guide the 'desk' is the graphical system the person works in: Windows, m
 An 'extension' is the end of a file name with its dot, in lower case, for example `.csv`.
 
 The library needs Java 22 or newer and the module `java.desktop`. It has no other dependency.
-On Windows and macOS the library calls the system directly; start the program with the Java option `--enable-native-access=reconciliator`, or Java prints a warning.
+On Windows and macOS the library calls the system directly; start the program with the Java option `--enable-native-access=fileassociations`, or Java prints a warning.
 
 ## What a person sees
 
@@ -26,11 +26,11 @@ A program can call it at every start.
 
 ## Adding the library to a program
 
-The library is the one file `reconciliator.jar`, a Java module named `reconciliator`.
+The library is the one file `fileassociations.jar`, a Java module named `reconciliator`.
 
 ```java
 module csv_example{
-  requires reconciliator;
+  requires fileassociations;
   requires com.github.weisj.jsvg;
   requires java.desktop;
 }
@@ -38,7 +38,7 @@ module csv_example{
 
 The second line is only for the example program of this repository, which reads its icons from SVG files; see "Icons" below.
 
-## Registering: `Reconciliator.reconcile`
+## Registering: `FileAssociations.reconcile`
 
 This is the whole registration of the example program `csv_example`, a small editor of CSV files:
 
@@ -47,7 +47,7 @@ static void register(){
   var launcher= Path.of(System.getProperty("jpackage.app-path"));
   var icons= temporary();
   try{
-    Reconciliator.reconcile(identity, "CSV Example", identity::equals, launcher, icons.resolve("spreadsheet.svg"),
+    FileAssociations.reconcile(identity, "CSV Example", identity::equals, launcher, icons.resolve("spreadsheet.svg"),
       Map.of(".csv", icons.resolve("database.svg")), List.of(".csv"), Main::svg, _ -> {},
       found -> new Refused("More than one registration of CSV Example was found:\n"+found),
       held -> new Refused("Another program opens these files:\n"+held),
@@ -131,14 +131,14 @@ byte[] ico= Images.ico(Path.of("icon.png"), Main::svg);
 
 On Windows and on Linux the desk starts `command` with the path of the file as its one argument.
 
-On macOS the desk starts `command` with the one argument `Reconciliator.openedByDesk`, and hands over the files a moment later.
+On macOS the desk starts `command` with the one argument `FileAssociations.openedByDesk`, and hands over the files a moment later.
 The example covers the three desks in its `main`:
 
 ```java
 public static void main(String[] args){
   try{ register(); }
   catch (Refused e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
-  if (args.length == 1 && args[0].equals(Reconciliator.openedByDesk)){
+  if (args.length == 1 && args[0].equals(FileAssociations.openedByDesk)){
     var arrived= new CountDownLatch(1);
     Desktop.getDesktop().setOpenFileHandler(e -> { e.getFiles().forEach(f -> EventQueue.invokeLater(() -> new Editor(Optional.of(f.toPath())))); arrived.countDown(); });
     try{ arrived.await(10, TimeUnit.SECONDS); }
@@ -150,13 +150,13 @@ public static void main(String[] args){
 }
 ```
 
-## Unregistering: `Reconciliator.eradicateAll`
+## Unregistering: `FileAssociations.eradicateAll`
 
 The button "Unregister" of the example removes everything and ends the program:
 
 ```java
 static void unregister(){
-  Reconciliator.eradicateAll(identity::equals,
+  FileAssociations.eradicateAll(identity::equals,
     places -> new Refused("CSV Example can not write here:\n"+places),
     step -> new Refused("The removal of CSV Example stopped half way:\n"+step));
 }
@@ -168,10 +168,10 @@ The two functions are `notWritable` and `halfDone`, as above.
 ## Asking the desk
 
 ```java
-Map<String,String> who= Reconciliator.holders(List.of(".csv", ".txt"));
-List<String> mine= Reconciliator.declared("csv_example");
-List<String> versions= Reconciliator.identities(name -> name.startsWith("csv_example"));
-Optional<Path> program= Reconciliator.commandOf("csv_example");
+Map<String,String> who= FileAssociations.holders(List.of(".csv", ".txt"));
+List<String> mine= FileAssociations.declared("csv_example");
+List<String> versions= FileAssociations.identities(name -> name.startsWith("csv_example"));
+Optional<Path> program= FileAssociations.commandOf("csv_example");
 ```
 
 - `holders` gives, for each extension that a program opens, the name of that program. For a program registered through this library the name is its identity.
@@ -247,5 +247,5 @@ java build/TestAll.java
 java build/DeployExample.java
 ```
 
-The first command writes `reconciliator.jar`.
+The first command writes `fileassociations.jar`.
 The second writes the folder `out/csv_example`, a program that runs on the machine it was built on with no Java installed; its launcher is in that folder.

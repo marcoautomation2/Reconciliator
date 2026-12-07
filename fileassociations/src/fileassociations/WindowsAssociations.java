@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import static java.nio.charset.StandardCharsets.UTF_16LE;
 
@@ -53,7 +53,7 @@ final class WindowsAssociations{
       Function<String,RuntimeException> halfDone){
     var locked= new LinkedHashMap<String,List<String>>();
     takenOver.forEach(e -> locked.put(e, choices(e).flatMap(k -> tree(k).stream()).filter(k -> !deletable(k)).toList()));
-    Reconciliator.refuseUntaken(locked, notTaken);
+    FileAssociations.refuseUntaken(locked, notTaken);
     takenOver.stream().flatMap(WindowsAssociations::choices).forEach(k -> deleteKey(k, notWritable));
     var left= leftovers(existing, belongsToFamily);
     if (left.isEmpty() && alreadyMatches(existing, identity, name, command, extensions, programPng)){ return; }
@@ -72,7 +72,7 @@ final class WindowsAssociations{
   static void eradicateAll(Predicate<String> belongsToFamily, Function<String,RuntimeException> halfDone){
     var existing= existingIdentities(belongsToFamily);
     var left= leftovers(existing, belongsToFamily);
-    Util.entries(Reconciliator.lockFolder).stream().map(d -> d.getFileName().toString()).filter(n -> n.endsWith("_icons") && belongsToFamily.test(n.substring(0, n.length() - 6))).forEach(n -> Util.rmTree(Reconciliator.lockFolder.resolve(n)));
+    Util.entries(FileAssociations.lockFolder).stream().map(d -> d.getFileName().toString()).filter(n -> n.endsWith("_icons") && belongsToFamily.test(n.substring(0, n.length() - 6))).forEach(n -> Util.rmTree(FileAssociations.lockFolder.resolve(n)));
     if (existing.isEmpty() && left.isEmpty()){ return; }
     existing.forEach(name -> eradicate(name, belongsToFamily, halfDone));
     left.forEach(p -> dropClaim("."+p.substring(p.lastIndexOf('.') + 1), p, belongsToFamily, halfDone));
@@ -134,7 +134,7 @@ final class WindowsAssociations{
     deleteValue(registeredApplications, identity, halfDone);
     Util.rmTree(icons(identity));
   }
-  private static Path icons(String identity){ return Reconciliator.lockFolder.resolve(identity+"_icons"); }
+  private static Path icons(String identity){ return FileAssociations.lockFolder.resolve(identity+"_icons"); }
   private static Path ico(String identity, byte[] png){ return icons(identity).resolve(Util.hash(png)+".ico"); }
   private static void dropClaim(String ext, String progId, Predicate<String> belongsToFamily, Function<String,RuntimeException> halfDone){
     deleteKey(classes+progId, halfDone);

@@ -1,6 +1,6 @@
-package reconciliator;
+package fileassociations;
 
-import static reconciliator.Reconciliator.same;
+import static fileassociations.FileAssociations.same;
 import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.lang.foreign.Arena;
@@ -32,13 +32,13 @@ import java.util.stream.Stream;
 
 final class MacAssociations{
   public record Declared(String type, Path bundle){}
-  public static Path home= Path.of(System.getProperty("user.home"), "Library", "Application Support", "reconciliator");
+  public static Path home= Path.of(System.getProperty("user.home"), "Library", "Application Support", "fileassociations");
   public static Function<String,List<Declared>> declared= MacAssociations::declaredOnDesktop;
   public static ToIntFunction<Path> register= MacAssociations::registerOnDesktop;
   public static Function<String,Optional<Path>> holder= MacAssociations::holderOnDesktop;
   public static String preferences= "com.apple.LaunchServices/com.apple.launchservices.secure";
   public static List<String> reload= List.of("killall", "lsd");
-  private static final Pattern launcher= Pattern.compile("#!/bin/sh\nexec '(.*)' "+Reconciliator.openedByDesk+"\n", Pattern.DOTALL);
+  private static final Pattern launcher= Pattern.compile("#!/bin/sh\nexec '(.*)' "+FileAssociations.openedByDesk+"\n", Pattern.DOTALL);
   private static final int utf8= 0x08000100;
   private static final Path gone= Path.of("/");
   static void reconcile(String identity, String name, Path command,
@@ -50,7 +50,7 @@ final class MacAssociations{
     var untaken= new LinkedHashMap<String,List<String>>();
     var blocked= LinuxAssociations.writableForCreation(choices) ? List.<String>of() : List.of(choices.toString());
     takenOver.forEach(e -> untaken.put(e, blocked));
-    Reconciliator.refuseUntaken(untaken, notTaken);
+    FileAssociations.refuseUntaken(untaken, notTaken);
     var others= new LinkedHashMap<String,Declared>();
     for (var i : extensions){ declared.apply(i.extension().substring(1)).stream().filter(d -> !d.bundle().startsWith(home)).findFirst().ifPresent(d -> others.put(i.extension(), d)); }
     var unwritable= existing.stream().flatMap(s -> Util.tree(bundle(s)).stream().filter(Files::isDirectory)).filter(d -> !Files.isWritable(d));
@@ -76,7 +76,7 @@ final class MacAssociations{
   }
   static Map<String,String> holders(List<String> extensions){
     var res= new LinkedHashMap<String,String>();
-    extensions.forEach(e -> holder.apply(e).ifPresent(h -> res.put(e, Reconciliator.baseName(h))));
+    extensions.forEach(e -> holder.apply(e).ifPresent(h -> res.put(e, FileAssociations.baseName(h))));
     return res;
   }
   private static Path choices(){ return Path.of(System.getProperty("user.home"), "Library", "Preferences", preferences+".plist"); }
@@ -182,7 +182,7 @@ final class MacAssociations{
   }
   static List<String> existingIdentities(Predicate<String> belongsToFamily){
     if (!Files.isDirectory(home)){ return List.of(); }
-    return Util.of(() -> { try (var s= Files.list(home)){ return s.filter(p -> p.toString().endsWith(".app")).map(Reconciliator::baseName).filter(belongsToFamily).sorted().toList(); } });
+    return Util.of(() -> { try (var s= Files.list(home)){ return s.filter(p -> p.toString().endsWith(".app")).map(FileAssociations::baseName).filter(belongsToFamily).sorted().toList(); } });
   }
   public static String typeOf(String identity, String ext){ return (identity+ext).replace('_', '-').toLowerCase(Locale.ROOT); }
   private static String typeOf(String identity, Map<String,Declared> others, String ext){ return Optional.ofNullable(others.get(ext)).map(Declared::type).orElse(typeOf(identity, ext)); }
@@ -231,7 +231,7 @@ final class MacAssociations{
     res.put(extensions(identity), Util.join(icons.stream().map(Icon::extension), "", "\n", "\n", "").getBytes(UTF_8));
     res.put(contents.resolve("Resources").resolve("en.lproj").resolve("InfoPlist.strings"), ("CFBundleDisplayName = \""+name.replace("\\", "\\\\").replace("\"", "\\\"")+"\";\n").getBytes(UTF_8));
     res.put(contents.resolve("Info.plist"), plist(identity, name, Util.join(documents.entrySet().stream().map(d -> document(d.getKey().getFirst(), d.getValue(), d.getKey().getLast())), "", "", "", ""), exported.toString()).getBytes(UTF_8));
-    res.put(contents.resolve("MacOS").resolve(identity), ("#!/bin/sh\nexec '"+command.toString().replace("'", "'\\''")+"' "+Reconciliator.openedByDesk+"\n").getBytes(UTF_8));
+    res.put(contents.resolve("MacOS").resolve(identity), ("#!/bin/sh\nexec '"+command.toString().replace("'", "'\\''")+"' "+FileAssociations.openedByDesk+"\n").getBytes(UTF_8));
     return Collections.unmodifiableMap(res);
   }
   private static String icns(Map<Path,byte[]> res, Path resources, byte[] png){

@@ -1,4 +1,4 @@
-package csvExample;
+package csvexample;
 
 import java.awt.Component;
 import java.awt.Desktop;
@@ -25,7 +25,7 @@ import javax.swing.JOptionPane;
 import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.view.ViewBox;
 
-import reconciliator.Reconciliator;
+import fileassociations.FileAssociations;
 
 public final class Main{
   static final String identity= "csv_example";
@@ -50,7 +50,7 @@ public final class Main{
   public static void main(String[] args){
     try{ register(); }
     catch (Refused e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
-    if (args.length == 1 && args[0].equals(Reconciliator.openedByDesk)){
+    if (args.length == 1 && args[0].equals(FileAssociations.openedByDesk)){
       var arrived= new CountDownLatch(1);
       Desktop.getDesktop().setOpenFileHandler(e -> { e.getFiles().forEach(f -> EventQueue.invokeLater(() -> new Editor(Optional.of(f.toPath())))); arrived.countDown(); });
       try{ arrived.await(10, TimeUnit.SECONDS); }
@@ -64,7 +64,7 @@ public final class Main{
     var launcher= Path.of(System.getProperty("jpackage.app-path"));
     var icons= temporary();
     try{
-      Reconciliator.reconcile(identity, "CSV Example", identity::equals, launcher, icons.resolve("spreadsheet.svg"),
+      FileAssociations.reconcile(identity, "CSV Example", identity::equals, launcher, icons.resolve("spreadsheet.svg"),
         Map.of(".csv", icons.resolve("database.svg")), List.of(".csv"), Main::svg, _ -> {},
         found -> new Refused("More than one registration of CSV Example was found:\n"+found),
         held -> new Refused("Another program opens these files:\n"+held),
@@ -75,7 +75,7 @@ public final class Main{
     finally{ deleted(icons); }
   }
   static void unregister(){
-    Reconciliator.eradicateAll(identity::equals,
+    FileAssociations.eradicateAll(identity::equals,
       places -> new Refused("CSV Example can not write here:\n"+places),
       step -> new Refused("The removal of CSV Example stopped half way:\n"+step));
   }

@@ -10,7 +10,7 @@ import java.util.stream.Stream;
 
 final class Build{
   static final Path out= Path.of("out");
-  static final Path libraryJar= Path.of("reconciliator.jar");
+  static final Path libraryJar= Path.of("fileassociations.jar");
   static final Path svgJar= Path.of("csv_example", "jars", "jsvg-2.2.0.jar");
   static final Path testJar= Path.of("test_jars", "junit-platform-console-standalone-6.1.3.jar");
   static void tool(String name, List<String> args){
@@ -33,10 +33,10 @@ final class Build{
   }
   static List<String> with(List<String> options, List<String> files){ return Stream.concat(options.stream(), files.stream()).toList(); }
   static void library(){
-    if (!Files.isDirectory(Path.of("reconciliator", "src"))){ throw new Error("Run this program from the top folder of the repository."); }
+    if (!Files.isDirectory(Path.of("fileassociations", "src"))){ throw new Error("Run this program from the top folder of the repository."); }
     var classes= out.resolve("library");
     fresh(classes);
-    tool("javac", with(List.of("--release", "22", "-d", classes.toString()), sources(Path.of("reconciliator", "src"))));
+    tool("javac", with(List.of("--release", "22", "-d", classes.toString()), sources(Path.of("fileassociations", "src"))));
     libraryJar.toFile().delete();
     tool("jar", List.of("--create", "--date", "2000-01-01T00:00:02Z", "--file", libraryJar.toString(), "-C", classes.toString(), "."));
   }

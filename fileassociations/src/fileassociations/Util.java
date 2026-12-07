@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;

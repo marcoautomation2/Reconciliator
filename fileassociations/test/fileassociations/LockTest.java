@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -20,12 +20,12 @@ import org.junit.jupiter.api.io.TempDir;
 
 final class LockTest{
   @TempDir Path tmp;
-  private final Path lockFolder= Reconciliator.lockFolder;
-  @AfterEach void restore(){ Reconciliator.lockFolder = lockFolder; }
+  private final Path lockFolder= FileAssociations.lockFolder;
+  @AfterEach void restore(){ FileAssociations.lockFolder = lockFolder; }
   static void main(String[] args){
     var folder= Path.of(args[0]);
-    Reconciliator.lockFolder = folder;
-    Reconciliator.locked(() -> heldUntilReleased(folder), IllegalStateException::new);
+    FileAssociations.lockFolder = folder;
+    FileAssociations.locked(() -> heldUntilReleased(folder), IllegalStateException::new);
   }
   private static void heldUntilReleased(Path folder){
     Util.ofV(() -> Files.createFile(folder.resolve("held")));
@@ -36,15 +36,15 @@ final class LockTest{
     catch (InterruptedException e){ throw new AssertionError(e); }
   }
   @Test void theLockOfOneProcessExcludesAnotherProcessUntilTheEnd() throws Exception{
-    Reconciliator.lockFolder = tmp;
-    var file= tmp.resolve("reconciliator.lock");
+    FileAssociations.lockFolder = tmp;
+    var file= tmp.resolve("fileassociations.lock");
     var java= Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var first= new ProcessBuilder(java, "-ea", "-cp", System.getProperty("java.class.path"), LockTest.class.getName(), tmp.toString()).inheritIO().start();
     until(() -> Files.exists(tmp.resolve("held")));
     try (var ch= FileChannel.open(file, StandardOpenOption.WRITE)){ assertNull(ch.tryLock(Long.MAX_VALUE - 1, 1, false)); }
     var ran= new ArrayList<String>();
     Files.createFile(tmp.resolve("release"));
-    Reconciliator.locked(() -> ran.add("second"), IllegalStateException::new);
+    FileAssociations.locked(() -> ran.add("second"), IllegalStateException::new);
     assertEquals(0, first.waitFor());
     assertEquals(List.of("second"), ran);
     assertFalse(Files.exists(file));

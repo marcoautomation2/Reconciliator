@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -27,7 +27,7 @@ import java.util.function.Predicate;
 import java.util.stream.Stream;
 
 
-public final class Reconciliator{
+public final class FileAssociations{
   public static final String openedByDesk= "OpenedByDesk";
   static Path lockFolder= Util.isWindows() ? Path.of(System.getenv("LOCALAPPDATA")) : Util.isLinux() ? LinuxAssociations.dataHome() : MacAssociations.home.getParent();
   public static void reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command, Path programIcon,
@@ -102,7 +102,7 @@ public final class Reconciliator{
     finally{ missing.stream().takeWhile(d -> Util.entries(d).isEmpty()).forEach(d -> d.toFile().delete()); }
   }
   private static boolean lockedOnce(Runnable body, Function<String,RuntimeException> notWritable){
-    var file= lockFolder.resolve("reconciliator.lock");
+    var file= lockFolder.resolve("fileassociations.lock");
     var mine= String.valueOf(ProcessHandle.current().pid()).getBytes(StandardCharsets.UTF_8);
     try (var ch= FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)){
       ch.lock(Long.MAX_VALUE - 1, 1, false);

@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;

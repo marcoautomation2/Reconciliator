@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -29,7 +29,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import reconciliator.MacAssociations.Declared;
+import fileassociations.MacAssociations.Declared;
 import org.junit.jupiter.api.io.TempDir;
 
 final class ReconcileTest{
@@ -53,9 +53,9 @@ final class ReconcileTest{
   private final List<String> reload= MacAssociations.reload;
   private final List<String> claims= new ArrayList<>();
   private final Map<String,Path> holders= new HashMap<>();
-  private final Path lockFolder= Reconciliator.lockFolder;
+  private final Path lockFolder= FileAssociations.lockFolder;
   @BeforeEach void desktop(){
-    Reconciliator.lockFolder = tmp.resolve("data");
+    FileAssociations.lockFolder = tmp.resolve("data");
     if (Util.isWindows()){ cleanUp(); return; }
     if (Util.isMac()){
       MacAssociations.home = tmp.resolve("home");
@@ -76,10 +76,10 @@ final class ReconcileTest{
   }
   @AfterEach void restore(){
     desktopRestored();
-    Reconciliator.lockFolder = lockFolder;
+    FileAssociations.lockFolder = lockFolder;
   }
   private void desktopRestored(){
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     if (Util.isWindows()){ cleanUp(); return; }
     if (Util.isMac()){
       MacAssociations.home = home;
@@ -100,7 +100,7 @@ final class ReconcileTest{
     return choice.find() ? Optional.of(Path.of("/Applications/"+choice.group(1)+".app")) : Optional.ofNullable(holders.get(ext));
   }
   private static void cleanUp(){
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     for (var e : List.of(ext, sampleExt)){
       reg("delete", "HKCU\\Software\\Classes\\"+e, "/f");
       reg("delete", "HKCU\\Software\\Classes\\"+other(e), "/f");
@@ -145,7 +145,7 @@ final class ReconcileTest{
   private void reconcile(String identity, Path command, List<String> extensions, List<String> taken){
     var icons= new java.util.LinkedHashMap<String,Path>();
     extensions.forEach(e -> icons.put(e, png()));
-    Reconciliator.reconcile(identity, identity, family, command, png(), icons, taken, (_, _) -> null, replaced::add,
+    FileAssociations.reconcile(identity, identity, family, command, png(), icons, taken, (_, _) -> null, replaced::add,
       s -> new IllegalStateException("ambiguous "+s),
       s -> new IllegalStateException("notOurs "+s),
       s -> new IllegalStateException("notTaken "+s),
@@ -219,52 +219,52 @@ final class ReconcileTest{
     assertEquals(List.of(), replaced);
     reconcile(identity, command(), List.of(ext));
     assertEquals(List.of(oldCommand), replaced);
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
     reconcile(identity, command(), List.of(ext, sampleExt));
     assertEquals(List.of(oldCommand), replaced);
   }
   @Test void aFamilyRegistrationNotWrittenByReconcileNamesNoCommand(){
     for (var command : handWritten(tmp.resolve("old").resolve("sample"))){
       register(command);
-      assertEquals(List.of(old), Reconciliator.identities(family));
+      assertEquals(List.of(old), FileAssociations.identities(family));
       reconcile(identity, command(), List.of());
       assertEquals(List.of(), replaced);
-      assertEquals(List.of(), Reconciliator.identities(family));
+      assertEquals(List.of(), FileAssociations.identities(family));
     }
   }
   @Test void aReconcileWithNoExtensionsRemovesTheIdentity(){
     reconcile(identity, command(), List.of(ext, sampleExt));
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
     reconcile(identity, command(), List.of());
-    assertEquals(List.of(), Reconciliator.identities(family));
+    assertEquals(List.of(), FileAssociations.identities(family));
   }
   @Test void aPartialRegistrationIsAnIdentityAndRemovingEveryIdentityRemovesIt(){
     partial(old);
-    assertEquals(List.of(old), Reconciliator.identities(family));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
-    assertEquals(List.of(), Reconciliator.identities(family));
+    assertEquals(List.of(old), FileAssociations.identities(family));
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    assertEquals(List.of(), FileAssociations.identities(family));
   }
   @Test void twoIdentitiesOfTheFamilyAreRefusedBeforeAnyCheckOfTheExtensions(){
     partial(old);
     partial(old+"Other");
     registered("other", ext);
     assertEquals("ambiguous "+old+"\n"+old+"Other", refused(List.of(ext), List.of()));
-    assertEquals(List.of(old, old+"Other"), Reconciliator.identities(family));
+    assertEquals(List.of(old, old+"Other"), FileAssociations.identities(family));
   }
   @Test void anExtensionAProgramOutsideTheFamilyHoldsIsRefusedUntilTakenWhateverItsKind(){
     registered("other", ext, sampleExt);
     assertEquals("notOurs {"+sampleExt+"=other, "+ext+"=other}", refused(List.of(sampleExt, ext), List.of()));
     assertEquals("notOurs {"+sampleExt+"=other}", refused(List.of(sampleExt, ext), List.of(ext)));
-    assertEquals(List.of(), Reconciliator.identities(family));
+    assertEquals(List.of(), FileAssociations.identities(family));
     reconcile(identity, command(), List.of(sampleExt, ext), List.of(ext, sampleExt));
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
     if (Util.isMac()){ assertEquals(choices(identity, MacAssociations.typeOf(identity, sampleExt), MacAssociations.typeOf(identity, ext)), choicesOfTheDesk()); }
     if (Util.isWindows()){ Err.strCmp("[###] "+identity+ext, regOut("query", "HKCR\\"+ext, "/ve")); }
   }
   @Test void anExtensionAnotherProgramOfTheFamilyHoldsIsTakenWithNoRefusal(){
     registered(old+"Gone", ext);
     reconcile(identity, command(), List.of(ext));
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
     if (Util.isMac()){ assertEquals(choices(identity, MacAssociations.typeOf(identity, ext)), choicesOfTheDesk()); }
   }
   @Test void aPreferenceOfTheUserForAnotherProgramIsRefusedUntilTakenAndTakingRemovesIt(){
@@ -307,7 +307,7 @@ final class ReconcileTest{
       Err.strCmp("[###] "+identity+ext, regOut("query", declared, "/ve"));
     }
     reconcile(identity, command(), List.of());
-    assertEquals(List.of(), Reconciliator.identities(family));
+    assertEquals(List.of(), FileAssociations.identities(family));
   }
   @Test void aCommandOutsideAsciiReachesReplacedAsWritten(){
     var oldCommand= tmp.resolve("café 中").resolve("sample");
@@ -318,19 +318,19 @@ final class ReconcileTest{
   @Test void removingAnIdentityKeepsTheClaimOfAnotherProgramOnTheSameExtension(){
     claim(ext);
     reconcile(identity, command(), List.of(ext));
-    assertEquals(List.of(identity), Reconciliator.identities(family));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
-    assertEquals(List.of(), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    assertEquals(List.of(), FileAssociations.identities(family));
     assertTrue(claimed(ext));
   }
-  private String holder(String ext){ return Reconciliator.holders(List.of(ext)).get(ext); }
+  private String holder(String ext){ return FileAssociations.holders(List.of(ext)).get(ext); }
   private void rebuilt(){
-    var declared= Reconciliator.declared(identity);
+    var declared= FileAssociations.declared(identity);
     if (Util.isMac()){ declared.forEach(e -> holders.putIfAbsent(e, Path.of("/Applications/"+identity+".app"))); }
     if (Util.isLinux()){ Util.write(tmp.resolve("home").resolve("mime").resolve("globs2"), String.join("", declared.stream().map(e -> "100:"+LinuxAssociations.typeOf(identity, e)+":*"+e+"\n").toList())); }
   }
   @Test void theLockFileIsDeletedAtTheEnd(){
     reconcile(identity, command(), List.of(ext));
-    assertEquals(false, Files.exists(Reconciliator.lockFolder.resolve("reconciliator.lock")));
+    assertEquals(false, Files.exists(FileAssociations.lockFolder.resolve("fileassociations.lock")));
   }
 }

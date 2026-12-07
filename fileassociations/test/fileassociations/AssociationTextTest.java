@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -9,7 +9,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-import reconciliator.WindowsAssociations.Entry;
+import fileassociations.WindowsAssociations.Entry;
 
 final class AssociationTextTest{
   private static final String linuxLauncher= "/home/me/sampleProgram0_001/bin/sampleProgram0_001";
@@ -29,7 +29,7 @@ Icon=sampleProgram0_001
 StartupWMClass=controller-Main
 Terminal=false
 MimeType=application/x-sample;application/x-fproof;
-X-Reconciliator=true
+X-FileAssociations=true
 """, LinuxAssociations.desktopEntry(identity, name, linuxLauncher, "controller-Main", List.of("application/x-sample", "application/x-fproof")));
   }
   private static String exec(String launcher){
@@ -80,7 +80,7 @@ X-Reconciliator=true
     assertEquals(setup().size()+1, entries.size());
   }
   private static List<Icon> winIcons(){ return List.of(new Icon(".sample", png(48)), new Icon(".fproof", png(32))); }
-  private static String ico(byte[] png){ return Reconciliator.lockFolder.resolve(identity+"_icons").resolve(Util.hash(png)+".ico")+",0"; }
+  private static String ico(byte[] png){ return FileAssociations.lockFolder.resolve(identity+"_icons").resolve(Util.hash(png)+".ico")+",0"; }
   private static List<Entry> setup(){ return WindowsAssociations.setup(identity, name, winLauncher, winIcons(), png(64), Map.of()); }
   private static byte[] png(int side){
     var res= new byte[24];

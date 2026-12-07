@@ -9,7 +9,7 @@ import java.nio.file.Path;
 import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.view.ViewBox;
 
-import reconciliator.Images;
+import fileassociations.Images;
 
 final class IconFiles{
   public static void main(String[] args) throws IOException{

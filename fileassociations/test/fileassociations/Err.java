@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;

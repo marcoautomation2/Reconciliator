@@ -1,4 +1,4 @@
-package reconciliator;
+package fileassociations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -42,7 +42,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import reconciliator.MacAssociations.Declared;
+import fileassociations.MacAssociations.Declared;
 import org.junit.jupiter.api.io.TempDir;
 
 final class AssociationsTest{
@@ -79,9 +79,9 @@ final class AssociationsTest{
   private final Map<String,List<Declared>> types= new HashMap<>();
   private final Map<String,Path> holders= new HashMap<>();
   private final List<Path> registered= new ArrayList<>();
-  private final Path lockFolder= Reconciliator.lockFolder;
+  private final Path lockFolder= FileAssociations.lockFolder;
   @BeforeEach void desktop(){
-    Reconciliator.lockFolder = root.resolve("data");
+    FileAssociations.lockFolder = root.resolve("data");
     if (Util.isWindows()){ cleanUp(); WindowsAssociations.notifyShell = () -> ran.add(List.of("SHChangeNotify")); return; }
     if (Util.isMac()){ macDesktop(); return; }
     home = root.resolve("home");
@@ -115,7 +115,7 @@ final class AssociationsTest{
   }
   @AfterEach void restore(){
     desktopRestored();
-    Reconciliator.lockFolder = lockFolder;
+    FileAssociations.lockFolder = lockFolder;
   }
   private void desktopRestored(){
     if (Util.isWindows()){ cleanUp(); WindowsAssociations.notifyShell = notifyShell; return; }
@@ -134,7 +134,7 @@ final class AssociationsTest{
     MacAssociations.reload = reload;
   }
   private static void cleanUp(){
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     for (var e : winExtensions){
       reg("delete", classes+e, "/f");
       reg("delete", classes+"otherProgram"+e, "/f");
@@ -227,7 +227,7 @@ final class AssociationsTest{
     var program= icon(0x123456);
     var images= new LinkedHashMap<String,Path>();
     icons.forEach(i -> images.put(i.getKey(), i.getValue()));
-    Reconciliator.reconcile(identity, "Sample Program", family, Util.isMac() ? macCommand : command, program, images, taken, (_, _) -> null, replaced::add,
+    FileAssociations.reconcile(identity, "Sample Program", family, Util.isMac() ? macCommand : command, program, images, taken, (_, _) -> null, replaced::add,
       s -> new IllegalStateException("ambiguous "+s),
       s -> new IllegalStateException("notOurs "+s),
       s -> new IllegalStateException("notTaken "+s),
@@ -372,7 +372,7 @@ final class AssociationsTest{
       assertTrue(Err.noProgramOpens(file));
       reconcile(".fassocprobe");
       assertFalse(Err.noProgramOpens(file));
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertTrue(Err.noProgramOpens(file));
       return;
     }
@@ -389,7 +389,7 @@ final class AssociationsTest{
         assertEquals("Sample Program", launchServices("return ObjC.unwrap($.NSFileManager.defaultManager.displayNameAtPath(a[0]))", probe));
         var kind= launchServices("var k= Ref(); $.NSURL.fileURLWithPath(a[0]).getResourceValueForKeyError(k, $.NSURLLocalizedTypeDescriptionKey, null); return ObjC.unwrap(k[0])", file);
         assertFalse(kind.isEmpty() || kind.contains("sampleAssociationsTestProbe"), kind);
-        Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+        FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
         assertEquals(List.of(), declared.apply("fcommonsprobe"));
         assertFalse(Files.exists(probe));
       }
@@ -400,7 +400,7 @@ final class AssociationsTest{
     var globs= home.resolve("mime").resolve("globs2");
     reconcile(".fcommonsprobe");
     Err.strCmp("[###]application/x-sampleprogram0_001-fcommonsprobe:*.fcommonsprobe[###]", Util.of(() -> Files.readString(globs)));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertFalse(Files.exists(home.resolve("mime")));
     assertFalse(Files.exists(home.resolve("icons")));
     assertFalse(Files.exists(home.resolve("applications")));
@@ -411,7 +411,7 @@ final class AssociationsTest{
       taking(List.of(".fassochtm"), ".fassochtm");
       assertEquals(Optional.of(identity+".fassochtm"), value(classes+".fassochtm", ""));
       assertEquals(Optional.of("otherProgram.fassochtm"), value(user+identity+"\\PreviousDefaults", ".fassochtm"));
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertEquals(Optional.of("otherProgram.fassochtm"), value(classes+".fassochtm", ""));
       return;
     }
@@ -433,7 +433,7 @@ final class AssociationsTest{
     if (Util.isWindows()){
       importReg(regKey(classes+".fassochtm", "", "otherProgram.fassochtm")+regKey(classes+".fassochtm\\OpenWithProgids", "otherProgram.fassochtm", ""));
       assertEquals("notOurs {.fassochtm=otherProgram}", refused(".fassochtm"));
-      assertEquals(List.of(), Reconciliator.identities(family));
+      assertEquals(List.of(), FileAssociations.identities(family));
       taking(List.of(".fassochtm"), ".fassochtm");
       assertEquals(Optional.of(identity+".fassochtm"), value(classes+".fassochtm", ""));
       assertEquals(Map.of("otherProgram.fassochtm", "", identity+".fassochtm", ""), values(classes+".fassochtm\\OpenWithProgids"));
@@ -683,7 +683,7 @@ final class AssociationsTest{
       finally{ permit(locked, "Delete"); }
       assertTrue(exists(free));
       assertTrue(exists(locked));
-      assertEquals(List.of(), Reconciliator.identities(family));
+      assertEquals(List.of(), FileAssociations.identities(family));
       assertEquals(List.of(), ran);
       return;
     }
@@ -717,7 +717,7 @@ final class AssociationsTest{
     if (Util.isWindows()){
       importReg(regKey(classes+".ffile942", "", "otherProgram.ffile942")+regKey(classes+".ffile901\\OpenWithProgids", "otherProgram.ffile901", ""));
       assertEquals("notOurs {.ffile942=otherProgram}", refused(".ffile901", ".ffile942"));
-      assertEquals(List.of(), Reconciliator.identities(family));
+      assertEquals(List.of(), FileAssociations.identities(family));
       assertFalse(exists(classes+identity+".ffile901"));
       reconcile(".ffile901");
       assertEquals(Map.of("otherProgram.ffile901", "", identity+".ffile901", ""), values(classes+".ffile901\\OpenWithProgids"));
@@ -743,7 +743,7 @@ final class AssociationsTest{
       try (var _= aside(classes+".sample"); var _= aside(fileExts+".sample")){
         reconcile(".sample");
         assertEquals(Optional.of(identity+".sample"), value(classes+".sample", ""));
-        Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+        FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
         importReg(regKey(classes+".sample", "", "otherProgram.sample"));
         assertEquals("notOurs {.sample=otherProgram}", refused(".sample"));
       }
@@ -928,7 +928,7 @@ final class AssociationsTest{
     if (Util.isWindows()){
       try (var _= allUsers(identity)){
         reconcile(".ffile901");
-        assertEquals(List.of(identity), Reconciliator.identities(family));
+        assertEquals(List.of(identity), FileAssociations.identities(family));
         assertEquals(Optional.of(identity+".ffile901"), value(machine+identity+"\\Capabilities\\FileAssociations", ".ffile901"));
         assertTrue(exists(machine+"Classes\\"+identity+".ffile901"));
       }
@@ -961,7 +961,7 @@ final class AssociationsTest{
         +"\r\n["+classes+".ffile901\\OpenWithProgids]\r\n\"half\uD800.ffile901\"=\"\"\r\n\"otherProgram.ffile901\"=\"\"\r\n");
       reconcile(".ffile901");
       assertEquals(Optional.of(identity+".ffile901"), value(classes+".ffile901", ""));
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertNotEquals(Optional.of(identity+".ffile901"), value(classes+".ffile901", ""));
       assertEquals(Optional.of("a"), value(classes+".ffile901", "lines"));
       assertEquals(2, values(classes+".ffile901\\OpenWithProgids").size());
@@ -976,7 +976,7 @@ final class AssociationsTest{
       try{
         assertEquals(List.of(), declared.apply("fassoc996"));
         reconcile(".fassoc996");
-        assertEquals(List.of(identity), Reconciliator.identities(family));
+        assertEquals(List.of(identity), FileAssociations.identities(family));
       }
       finally{
         Util.write(plist, MacAssociations.plist("otherProgram", "Other", "", ""));
@@ -998,7 +998,7 @@ final class AssociationsTest{
         +regKey(classes+".ffile901\\OpenWithProgids", gone, "")
         +regKey(classes+".ffile901\\OpenWithProgids", "otherProgram.ffile901", "")
         +regKey(classes+"otherProgram.ffile901\\shell\\open\\command", "", "\"C:\\Program Files\\other.exe\" \"%1\""));
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertFalse(exists(classes+gone));
       assertNotEquals(Optional.of(gone), value(classes+".ffile901", ""));
       assertEquals(Map.of("otherProgram.ffile901", ""), values(classes+".ffile901\\OpenWithProgids"));
@@ -1010,7 +1010,7 @@ final class AssociationsTest{
       var gone= MacAssociations.home.resolve("sampleBin0_001.app");
       Util.write(gone.resolve("Contents").resolve("MacOS").resolve("sampleBin0_001"), "");
       Util.write(MacAssociations.home.resolve("other.app").resolve("Contents").resolve("Info.plist"), "");
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertEquals(List.of(MacAssociations.home.resolve("other.app")), Util.of(() -> { try (var s= Files.list(MacAssociations.home)){ return s.toList(); }}));
       assertEquals(List.of(gone), registered);
       return;
@@ -1020,7 +1020,7 @@ final class AssociationsTest{
     Util.write(mimetypes().resolve("other-a52baa.png"), "");
     Util.write(appIcon().resolveSibling("sampleBin0_001.png"), "");
     Util.write(appIcon().resolveSibling("other.png"), "");
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertEquals(List.of("other-a52baa.png", "sampleBin0_001.png"), icons());
     assertEquals(List.of(appIcon().resolveSibling("other.png")), Util.of(() -> { try (var s= Files.list(appIcon().getParent())){ return s.toList(); }}));
     assertEquals(List.of(), ran);
@@ -1067,7 +1067,7 @@ final class AssociationsTest{
       importReg(regKey(classes+".fassochtm\\OpenWithProgids", "otherProgram.fassochtm", ""));
       reconcile(".ffile901", ".fassochtm");
       ran.clear();
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertEquals(rebuilt(), ran);
       assertFalse(exists(user+identity));
       assertEquals(Optional.empty(), value(registeredApplications, identity));
@@ -1079,7 +1079,7 @@ final class AssociationsTest{
     }
     if (Util.isMac()){
       reconcile(".fapp123");
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       assertFalse(Files.exists(bundle()));
       return;
     }
@@ -1087,7 +1087,7 @@ final class AssociationsTest{
     Util.write(mimetypes().resolve(identity+"-0123abc.png"), "");
     Util.write(mimetypes().resolve("other-0123abc.png"), "");
     ran.clear();
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertEquals(rebuilt(), ran);
     assertEquals(List.of("other-0123abc.png"), icons());
     assertFalse(Files.exists(appIcon()));
@@ -1097,10 +1097,10 @@ final class AssociationsTest{
   @Test void anIdentityTheSystemKeepsForAllUsersIsFoundAndReplaced() throws Exception{
     if (Util.isWindows()){
       try (var _= allUsers(older)){
-        assertEquals(List.of(), Reconciliator.identities(family));
+        assertEquals(List.of(), FileAssociations.identities(family));
         reconcile(".ffile901");
         assertEquals(List.of(), replaced);
-        assertEquals(List.of(identity), Reconciliator.identities(family));
+        assertEquals(List.of(identity), FileAssociations.identities(family));
         assertTrue(exists(machine+"Classes\\"+older+".ffile901"));
       }
       return;
@@ -1108,18 +1108,18 @@ final class AssociationsTest{
     if (Util.isMac()){
       var installed= root.resolve("Applications").resolve("sampleProgram0_000.app").resolve("Contents").resolve("Info.plist");
       Util.write(installed, MacAssociations.plist("sampleProgram0_000", "Sample Program", "", ""));
-      assertEquals(List.of(), Reconciliator.identities(family));
+      assertEquals(List.of(), FileAssociations.identities(family));
       reconcile(".ffile001");
-      assertEquals(List.of(identity), Reconciliator.identities(family));
+      assertEquals(List.of(identity), FileAssociations.identities(family));
       assertTrue(Files.exists(installed));
       return;
     }
     var old= "sampleProgram0_000";
     Util.write(sys.resolve("applications").resolve(old+".desktop"), "[Desktop Entry]\nMimeType=application/x-sampleprogram0_001-ffile001;\n");
     Util.write(sys.resolve("mime").resolve("packages").resolve(old+".xml"), "<mime-type type=\"application/x-sampleprogram0_001-ffile001\"><glob pattern=\"*.ffile001\"/></mime-type>\n");
-    assertEquals(List.of(old), Reconciliator.identities(family));
+    assertEquals(List.of(old), FileAssociations.identities(family));
     reconcile(".ffile001");
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
   }
   @Test void aFamilyRegistrationInAnotherLayoutDeclaresNoTypeOfAnotherProgram(){
     if (Util.isWindows()){
@@ -1129,7 +1129,7 @@ final class AssociationsTest{
         +regKey(classes+".ffile901", "", old)
         +regKey(classes+".ffile901\\OpenWithProgids", old, ""));
       reconcile(".ffile901");
-      assertEquals(List.of(identity), Reconciliator.identities(family));
+      assertEquals(List.of(identity), FileAssociations.identities(family));
       return;
     }
     if (Util.isMac()){
@@ -1162,8 +1162,8 @@ final class AssociationsTest{
       try{
         assertEquals(List.of(new Declared("sampleprogram0-000.fassoc997", old)), declared.apply("fassoc997"));
         reconcile(".fassoc997");
-        assertEquals(List.of(identity), Reconciliator.identities(family));
-        Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+        assertEquals(List.of(identity), FileAssociations.identities(family));
+        FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
         assertEquals(List.of(), declared.apply("fassoc997"));
       }
       finally{
@@ -1183,13 +1183,13 @@ final class AssociationsTest{
 </mime-info>
 """);
     reconcile(".ffile001");
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
   }
   @Test void aReconcileRefreshesOnlyWhatItChanges(){
     if (Util.isWindows()){
       reconcile(".ffile901", ".fassochtm", ".ffile942");
       assertEquals(rebuilt(), ran);
-      Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+      FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
       ran.clear();
       reconcile();
       assertEquals(List.of(), ran);
@@ -1304,12 +1304,12 @@ final class AssociationsTest{
     Util.write(apps.resolve("other.desktop"), "[Desktop Entry]\nMimeType=text/x-other;\n");
     reconcile(".ffile901");
     assertEquals("[MIME Cache]\n"+line+"text/x-other=other.desktop;\n", Util.of(() -> Files.readString(cache)));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertFalse(Files.exists(cache));
     Util.write(cache, "[MIME Cache]\ntext/x-other=other.desktop;\n");
     reconcile(".ffile901");
     assertEquals("[MIME Cache]\n"+line+"text/x-other=other.desktop;\n", Util.of(() -> Files.readString(cache)));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertEquals("[MIME Cache]\ntext/x-other=other.desktop;\n", Util.of(() -> Files.readString(cache)));
   }
   @Test void whatTheDeskHadBeforeTheFirstReconcileIsThereAfterTheLastIdentityLeft(){
@@ -1319,12 +1319,12 @@ final class AssociationsTest{
     var empty= List.of(home.resolve("mime").resolve("packages"), home.resolve("mime").resolve("application"), home.resolve("icons").resolve("hicolor"));
     empty.forEach(Util::dirs);
     reconcile(".ffile901");
-    assertTrue(Files.exists(home.resolve("reconciliator.made")));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    assertTrue(Files.exists(home.resolve("fileassociations.made")));
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     before.forEach(f -> assertTrue(Files.isRegularFile(f), f.toString()));
     empty.forEach(d -> assertTrue(Files.isDirectory(d), d.toString()));
     assertEquals(List.of(), Util.entries(home.resolve("icons").resolve("hicolor")));
-    assertFalse(Files.exists(home.resolve("reconciliator.made")));
+    assertFalse(Files.exists(home.resolve("fileassociations.made")));
   }
   @Test void leavingPutsBackTheChoicesOfThePersonThatTakingReplaced(){
     if (!Util.isMac()){ return; }
@@ -1335,7 +1335,7 @@ final class AssociationsTest{
     taking(List.of(".htm"), ".htm");
     Err.strCmp("[{\"LSHandlerContentType\":\"public.plain-text\",\"LSHandlerRoleAll\":\"other\"},"+choices("public.html").substring(1), ReconcileTest.choicesOfTheDesk());
     taking(List.of(".htm"), ".htm");
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertEquals(before, ReconcileTest.choicesOfTheDesk());
   }
   @Test void leavingDeletesTheFileOfChoicesThatTakingCreated(){
@@ -1343,7 +1343,7 @@ final class AssociationsTest{
     assertFalse(Files.exists(preferencesFile()));
     taking(List.of(".fapp123"), ".fapp123");
     assertTrue(Files.exists(preferencesFile()));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertFalse(Files.exists(preferencesFile()));
   }
   @Test void aCallThatChangesNothingRunsNothingOnceTheDatabasesAreBuilt(){
@@ -1377,17 +1377,17 @@ final class AssociationsTest{
     var apps= home.resolve("applications").toFile();
     assertTrue(apps.setWritable(false));
     try{
-      var e= assertThrows(IllegalStateException.class, () -> Reconciliator.eradicateAll(family, s -> new IllegalStateException("notWritable "+s), IllegalStateException::new));
+      var e= assertThrows(IllegalStateException.class, () -> FileAssociations.eradicateAll(family, s -> new IllegalStateException("notWritable "+s), IllegalStateException::new));
       assertEquals("notWritable "+home.resolve("applications"), e.getMessage());
     }
     finally{ assertTrue(apps.setWritable(true)); }
     assertTrue(Files.exists(packageFile()));
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
   }
   @Test void theRefreshIsToldWhichProgramsLeft(){
     if (!Util.isLinux()){ return; }
     reconcile(".ffile901");
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertEquals(identity+".desktop", started.getLast().getLast());
     assertEquals("", started.getFirst().getLast());
   }
@@ -1396,7 +1396,7 @@ final class AssociationsTest{
     reconcile(".ffile901");
     var choices= root.resolve("config").resolve("mimeapps.list");
     Util.write(choices, "[Default Applications]\ntext/plain="+identity+".desktop;other.desktop;\n"+LinuxAssociations.typeOf(identity, ".ffile901")+"=other.desktop;\n[Added Associations]\ntext/x-a="+identity+".desktop;\n");
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertEquals("[Default Applications]\ntext/plain=other.desktop;\n[Added Associations]\n", Util.of(() -> Files.readString(choices)));
   }
   @Test void aReconcileThatChangesOneImageLeavesTheOtherFilesInPlace(){
@@ -1423,7 +1423,7 @@ final class AssociationsTest{
     assertEquals(1, icons().stream().map(n -> Base64.getEncoder().encodeToString(Util.of(() -> Files.readAllBytes(mimetypes().resolve(n))))).distinct().count());
     Util.ofV(() -> Files.delete(link));
     Util.ofV(() -> Files.createSymbolicLink(link, Path.of("gone.png")));
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     assertFalse(Files.exists(home.resolve("icons"), java.nio.file.LinkOption.NOFOLLOW_LINKS));
   }
   @Test void aFolderOfTheDeskThatIsASymbolicLinkIsUsedAndStays(){
@@ -1439,7 +1439,7 @@ final class AssociationsTest{
     assertTrue(Files.isRegularFile(elsewhere.resolve("applications").resolve(identity+".desktop")));
     assertTrue(Files.isRegularFile(elsewhere.resolve("mime").resolve("packages").resolve(identity+".xml")));
     assertEquals(1, icons().size());
-    Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
+    FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new);
     for (var name : List.of("applications", "mime", "icons")){
       assertTrue(Files.isSymbolicLink(home.resolve(name)));
       assertEquals(List.of(), Util.of(() -> { try (var e= Files.list(elsewhere.resolve(name))){ return e.toList(); } }));
@@ -1451,14 +1451,14 @@ final class AssociationsTest{
     reconcile(".fassoctake");
     var other= "otherTaker";
     var png= icon(0x00ff00);
-    Reconciliator.reconcile(other, "Other", other::equals, command, png, Map.of(".fassoctake", png), List.of(".fassoctake"), (_, _) -> null, replaced::add,
+    FileAssociations.reconcile(other, "Other", other::equals, command, png, Map.of(".fassoctake", png), List.of(".fassoctake"), (_, _) -> null, replaced::add,
       s -> new IllegalStateException("ambiguous "+s), s -> new IllegalStateException("notOurs "+s), s -> new IllegalStateException("notTaken "+s),
       s -> new IllegalStateException("notWritable "+s), s -> new IllegalStateException("halfDone "+s));
-    assertEquals(Map.of(".fassoctake", other), Reconciliator.holders(List.of(".fassoctake")));
+    assertEquals(Map.of(".fassoctake", other), FileAssociations.holders(List.of(".fassoctake")));
     Err.strCmp("[###]weight=\"51\"/><sub-class-of type=\"application/x-sampleprogram0_001-fassoctake\"/>[###]", Util.of(() -> Files.readString(home.resolve("mime").resolve("packages").resolve(other+".xml"))));
     assertEquals("notOurs {.fassoctake=otherTaker}", refused(".fassoctake"));
-    Reconciliator.eradicateAll(other::equals, IllegalStateException::new, IllegalStateException::new);
-    assertEquals(Map.of(".fassoctake", identity), Reconciliator.holders(List.of(".fassoctake")));
+    FileAssociations.eradicateAll(other::equals, IllegalStateException::new, IllegalStateException::new);
+    assertEquals(Map.of(".fassoctake", identity), FileAssociations.holders(List.of(".fassoctake")));
     assertEquals(List.of(nudge(".fassoctake"), nudge(".fassoctake"), Util.push(nudge(".fassoctake").subList(0, 5), "otherTaker.desktop")), started);
   }
   @Test void anExtensionWithATypeOfTheHighestWeightIsNotTaken(){
@@ -1471,15 +1471,15 @@ final class AssociationsTest{
     assertThrows(AssertionError.class, () -> reconcile(".Ffile901"));
   }
   @Test void reconcileAndEradicateAllHoldTheLockOfTheFamilyFromStartToEnd(){
-    Util.dirs(Reconciliator.lockFolder);
-    try (var ch= FileChannel.open(Reconciliator.lockFolder.resolve("reconciliator.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)){
+    Util.dirs(FileAssociations.lockFolder);
+    try (var ch= FileChannel.open(FileAssociations.lockFolder.resolve("fileassociations.lock"), StandardOpenOption.CREATE, StandardOpenOption.WRITE)){
       ch.lock();
       assertThrows(OverlappingFileLockException.class, () -> reconcile(".ffile901"));
-      assertThrows(OverlappingFileLockException.class, () -> Reconciliator.eradicateAll(family, IllegalStateException::new, IllegalStateException::new));
+      assertThrows(OverlappingFileLockException.class, () -> FileAssociations.eradicateAll(family, IllegalStateException::new, IllegalStateException::new));
     }
     catch (IOException e){ throw new UncheckedIOException(e); }
-    assertEquals(List.of(), Reconciliator.identities(family));
+    assertEquals(List.of(), FileAssociations.identities(family));
     reconcile(".ffile901");
-    assertEquals(List.of(identity), Reconciliator.identities(family));
+    assertEquals(List.of(identity), FileAssociations.identities(family));
   }
 }
