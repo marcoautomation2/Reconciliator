@@ -2,7 +2,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -18,11 +17,7 @@ final class Build{
     var code= ToolProvider.findFirst(name).orElseThrow().run(System.out, System.err, args.toArray(String[]::new));
     if (code != 0){ throw new Error(name+" "+String.join(" ", args)+" ended with "+code); }
   }
-  static List<String> sources(Path... dirs){
-    var res= new ArrayList<String>();
-    for (var dir : dirs){ res.addAll(tree(dir).stream().map(Path::toString).filter(f -> f.endsWith(".java")).toList()); }
-    return res;
-  }
+  static List<String> sources(Path... dirs){ return Stream.of(dirs).flatMap(d -> tree(d).stream()).map(Path::toString).filter(f -> f.endsWith(".java")).toList(); }
   static List<Path> tree(Path dir){
     if (!Files.exists(dir)){ return List.of(); }
     try (var s= Files.walk(dir)){ return s.sorted().toList(); }
