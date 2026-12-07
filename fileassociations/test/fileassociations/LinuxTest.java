@@ -511,6 +511,15 @@ X-FileAssociations-Picture-fassoctwo=%s
     Err.strCmp("[###]<glob pattern=\"*.fassocone\" weight=\"51\"/><sub-class-of type=\"text/x-fassocone\"/><icon [###]", read(home("mime/packages/fileassociations_fassocother.xml")));
     assertFalse(Files.exists(pack()));
   }
+  @Test void aFolderOfTheSystemThatThePersonCanNotReadIsIgnored(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    var hidden= rig.root.resolve("sys/applications");
+    assertTrue(hidden.toFile().setReadable(false));
+    try{ rig.fa(true).releaseExtensions(familyId, List.of(one)); }
+    finally{ hidden.toFile().setReadable(true); }
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+  }
   @Test void anEntryOfTheSystemThatThePersonCanNotReadIsIgnored(){
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());

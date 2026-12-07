@@ -90,7 +90,7 @@ final class Util{
   static <T> List<T> push(List<T> a, List<T> b){ return Stream.concat(a.stream(), b.stream()).toList(); }
   static <T> List<T> push(List<T> a, T b){ return Util.<T>push(a, List.of(b)); }
   static List<Path> entries(Path dir){
-    if (!Files.isDirectory(dir)){ return List.of(); }
+    if (!Files.isDirectory(dir) || !Files.isReadable(dir)){ return List.of(); }
     return of(() -> { try (var s= Files.list(dir)){ return s.sorted().toList(); } });
   }
   static List<Path> tree(Path root){
