@@ -248,7 +248,8 @@ final class StoriesTest{
   }
   @Test void twoThreadsOfOneProgramCallOneAfterTheOther() throws InterruptedException{
     var errors= new CopyOnWriteArrayList<Throwable>();
-    var threads= List.of(one, two).stream().map(e -> new Thread(() -> rig.fa(true).setExtensions(familyId, List.of(rig.objective(e, "editor", 1)), List.of()))).toList();
+    var objectives= List.of(one, two).stream().map(e -> rig.objective(e, "editor", 1)).toList();
+    var threads= objectives.stream().map(o -> new Thread(() -> rig.fa(true).setExtensions(familyId, List.of(o), List.of()))).toList();
     threads.forEach(t -> t.setUncaughtExceptionHandler((_, x) -> errors.add(x)));
     threads.forEach(Thread::start);
     for (var t : threads){ t.join(); }
