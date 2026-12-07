@@ -225,7 +225,12 @@ A call that changes nothing does not change the screen.
 
 | Desk | What the person notices |
 |---|---|
-| Linux with GNOME (also Ubuntu), Cinnamon, MATE, Xfce, LXQt, Pantheon; the file managers Files, Nemo, Caja, Thunar, PCManFM-Qt on Sway, i3 or Hyprland | The open windows of the file manager draw their icons again; they do not close. The icons on the desktop change too. |
+| Linux with GNOME (also Ubuntu) or Pantheon; the file manager Files on Hyprland | The open windows of the file manager read their folders again: hidden files can show for a moment, and a window can go back to the top of its folder and lose its selection. The icons on the desktop change too. |
+| Linux with MATE | The open windows of Caja read their folders again: backup files can show for a moment, and a window can go back to the top of its folder and lose its selection. The icons on the desktop change too. |
+| Linux with Xfce | The icons on the desktop disappear for a moment and come back. The open windows of Thunar keep the earlier icons until the person reloads the folder or opens it again. |
+| Linux with Cinnamon | The icons on the desktop change. The open windows of Nemo keep the earlier icons until the person reloads the folder or opens it again. |
+| Linux with LXQt | The icons on the desktop and in the open windows of PCManFM-Qt keep the earlier icons until the person reloads the folder or opens it again. |
+| Thunar on Sway or i3 | The open windows of Thunar keep the earlier icons until the person reloads the folder or opens it again. |
 | Linux with KDE Plasma 5 or 6 | The panels and the icons on the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
 | Linux with COSMIC | The icons on the desktop disappear and then come back. Each open window of the file manager closes and opens again, possibly on another folder; a copy, a move or a delete that the file manager is doing at that moment stops part way, so some files are done and the others are not. |
 | Windows | Still to be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
@@ -233,7 +238,6 @@ A call that changes nothing does not change the screen.
 
 On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
 On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`, and for up to about 15 seconds when a call of `eradicateAll` ended about 8 seconds before.
-On Linux with the file manager Thunar, for up to about 7 seconds after a change, the files of the change can show the generic icon of a file.
 
 Two programs can call the library at the same moment: the calls run one after the other.
 

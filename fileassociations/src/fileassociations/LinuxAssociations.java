@@ -46,16 +46,26 @@ flip(){
   if implicit "$1" "$2"; then u=unset; else u=set; fi
   gsettings set "$1" "$2" "$o"; back "$1" "$2" "$v" $u
 }
+xflip(){
+  v=$(xfconf-query -c "$1" -p "$2")
+  case "$v" in
+    true) xfconf-query -c "$1" -p "$2" -s false; xfconf-query -c "$1" -p "$2" -s true;;
+    false) xfconf-query -c "$1" -p "$2" -s true; xfconf-query -c "$1" -p "$2" -s false;;
+    *) xfconf-query -c "$1" -p "$2" -n -t bool -s true; xfconf-query -c "$1" -p "$2" -s false; xfconf-query -c "$1" -p "$2" -r;;
+  esac
+}
 me=$(id -u)
 ended(){ i=0; while pgrep -u "$me" -x "$1" && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; }
 nudge(){
   flock 9
   bump org.gnome.nautilus.preferences; bump org.mate.caja.preferences; bump org.nemo.preferences
+  flip org.gtk.gtk4.Settings.FileChooser show-hidden; flip org.gtk.Settings.FileChooser show-hidden
+  flip org.mate.caja.preferences show-backup-files
   flip org.gnome.shell.extensions.ding check-x11wayland; flip io.elementary.files.preferences show-local-thumbnails
-  if pgrep -u "$me" -x thunar || pgrep -u "$me" -x Thunar; then
-    p=/misc-change-window-icon; v=$(xfconf-query -c thunar -p $p)
-    if [ "$v" = true ]; then xfconf-query -c thunar -p $p -s false; xfconf-query -c thunar -p $p -s true
-    else xfconf-query -c thunar -p $p -n -t bool -s true; xfconf-query -c thunar -p $p -s false; [ -n "$v" ] || xfconf-query -c thunar -p $p -r; fi
+  if pgrep -u "$me" -x thunar || pgrep -u "$me" -x Thunar; then xflip thunar /misc-change-window-icon; fi
+  if pgrep -u "$me" -x xfdesktop; then
+    s=/desktop-icons/style; v=$(xfconf-query -c xfce4-desktop -p $s); xfconf-query -c xfce4-desktop -p $s -n -t int -s 0; sleep 1
+    if [ -n "$v" ]; then xfconf-query -c xfce4-desktop -p $s -s "$v"; else xfconf-query -c xfce4-desktop -p $s -r; fi
   fi
   c=$XDG_CONFIG_HOME; [ -n "$c" ] || c=$HOME/.config; if [ -f "$c/lxqt/lxqt.conf" ]; then touch "$c/lxqt/lxqt.conf"; fi
   dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
