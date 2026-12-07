@@ -32,6 +32,20 @@ final class Util{
     for (var b : bytes){ h = (h ^ (b & 0xff)) * 0x100000001b3L; }
     return "%16s".formatted(Long.toHexString(h)).replace(' ', '0');
   }
+  static byte[] bytes(Path p){
+    var raw= p.toAbsolutePath().toUri().getRawPath();
+    var out= new java.io.ByteArrayOutputStream();
+    for (var i= 0; i < raw.length(); i += 1){
+      if (raw.charAt(i) != '%'){ out.write(raw.charAt(i)); continue; }
+      out.write(Integer.parseInt(raw.substring(i + 1, i + 3), 16));
+      i += 2;
+    }
+    return out.toByteArray();
+  }
+  static Path path(byte[] bytes){
+    var raw= java.util.stream.IntStream.range(0, bytes.length).mapToObj(i -> bytes[i] == '/' ? "/" : "%%%02X".formatted(bytes[i] & 0xff));
+    return Path.of(java.net.URI.create("file://"+join(raw, "", "", "")));
+  }
   static void check(boolean ok, String msg){ if (!ok){ throw new IllegalArgumentException(msg); } }
   static String join(Stream<?> parts, String start, String sep, String end){ return parts.map(String::valueOf).collect(Collectors.joining(sep, start, end)); }
   static String join(List<?> parts, String start, String sep, String end){ return join(parts.stream(), start, sep, end); }

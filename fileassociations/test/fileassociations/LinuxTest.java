@@ -51,8 +51,10 @@ MimeType=application/x-fassoctest-fassocone;application/x-fassoctest-fassoctwo;
 X-FileAssociations-Program=%s
 X-FileAssociations-Picture-fassocone=%s
 X-FileAssociations-Picture-fassoctwo=%s
-""".formatted(o1.program(), hex(o1.program()), hex(o1.picture()), hex(o2.picture())), read(home("applications/fassoctest-"+hash(o1.program())+".desktop")));
-    Err.strCmp("[###]\nExec=\"[###]/my viewer\" %f\n[###]MimeType=application/x-fassoctest-fassocthree;\n[###]", read(home("applications/fassoctest-"+hash(o3.program())+".desktop")));
+""".formatted(home("fileassociations/fassoctest-"+hash(o1.program())), hex(o1.program()), hex(o1.picture()), hex(o2.picture())), read(home("applications/fassoctest-"+hash(o1.program())+".desktop")));
+    assertEquals("#!/bin/sh\nexec '"+o1.program()+"' \"$@\"\n", read(home("fileassociations/fassoctest-"+hash(o1.program()))));
+    Err.strCmp("[###]MimeType=application/x-fassoctest-fassocthree;\n[###]", read(home("applications/fassoctest-"+hash(o3.program())+".desktop")));
+    assertEquals(List.of("ran /tmp/it's here.fassocthree"), rig.launched(home("applications/fassoctest-"+hash(o3.program())+".desktop"), "/tmp/it's here.fassocthree"));
   }
   @Test void theTypeOfAnExtensionWeighsMoreThanTheTypesOfTheDeskAndInheritsFromThem(){
     if (!Util.isLinux()){ return; }

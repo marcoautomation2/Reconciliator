@@ -8,5 +8,5 @@ interface Desk{
   List<String> notAble(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
   void commit(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
   List<String> notAbleToRelease(FamilyId familyId, Predicate<Extension> released);
-  void release(FamilyId familyId, Predicate<Extension> released);
+  void release(FamilyId familyId, Predicate<Extension> released, boolean refresh);
 }

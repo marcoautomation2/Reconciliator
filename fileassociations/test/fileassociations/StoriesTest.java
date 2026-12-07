@@ -122,9 +122,26 @@ final class StoriesTest{
       assertEquals("#!/bin/sh\nexec '"+o.program()+"' OpenedByDesk\n", Util.of(() -> Files.readString(bundle.resolve("Contents/MacOS/fassoctest"))));
       return;
     }
-    Err.strCmp("[###]\nExec=\""+o.program()+"\" %f\n[###]", Util.of(() -> Files.readString(entry(o.program()))));
+    assertEquals(List.of("ran /tmp/x y.fassocone"), rig.launched(entry(o.program()), "/tmp/x y.fassocone"));
   }
-  private Path entry(Path program){ return rig.root.resolve("home/applications/fassoctest-"+Util.hash(program.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8))+".desktop"); }
+  private Path entry(Path program){ return rig.root.resolve("home/applications/fassoctest-"+Util.hash(Util.bytes(program))+".desktop"); }
+  @Test void aProgramAndAPictureWhosePathsAreNotUnicode(){
+    if (Util.isWindows()){ fail("check on Windows: a program and a picture whose file names are not valid UTF-16; setExtensions, a double click, the icon, releaseExtensions and eradicateAll"); }
+    if (Util.isMac()){ fail("check on macOS: whether a file system of macOS keeps a file name that is not valid UTF-8; if it does, setExtensions, a double click, the icon, releaseExtensions and eradicateAll"); }
+    var before= rig.snapshot();
+    var program= rig.executable(rig.raw("programs/ed%FFitor"));
+    var picture= rig.raw("pictures/p%FE.png");
+    Util.write(picture, Rig.png(0x445566, 64));
+    var o= new Objective(one, program, picture);
+    var o2= new Objective(two, o.program(), picture);
+    rig.fa(true).setExtensions(family, List.of(o, o2), List.of());
+    assertEquals(List.of(o, o2), rig.fa(true).associations(family));
+    if (Util.isLinux()){ assertEquals(List.of("ran /tmp/a.fassocone"), rig.launched(entry(program), "/tmp/a.fassocone")); }
+    rig.fa(true).releaseExtensions(family, List.of(one));
+    assertEquals(List.of(o2), rig.fa(true).associations(family));
+    rig.fa(true).eradicateAll(family);
+    assertEquals(before, rig.snapshot());
+  }
   @Test void setThenReleaseGivesBackTheDesk(){
     var before= rig.snapshot();
     rig.fa(true).setExtensions(family, List.of(rig.objective(one, "editor", 1)), List.of());
@@ -254,6 +271,20 @@ final class StoriesTest{
     rig.fa(true).eradicateAll(family);
     assertEquals(before, rig.snapshot());
     assertEquals(0, refreshes());
+  }
+  @Test void aReleaseWithNoAssociationInEffectRemovesWhatTheDeskKeepsAndRefreshesNothing(){
+    var before= rig.snapshot();
+    for (var eradicate : List.of(false, true)){
+      var o= rig.objective(one, "editor", 1);
+      rig.fa(true).setExtensions(family, List.of(o, rig.objective(two, "editor", 2)), List.of());
+      Util.write(o.picture(), Rig.png(3, 64));
+      rig.fa(true).releaseExtensions(family, List.of(two));
+      var refreshes= refreshes();
+      if (eradicate){ rig.fa(true).eradicateAll(family); }
+      else{ rig.fa(true).releaseExtensions(family, List.of(one)); }
+      assertEquals(refreshes, refreshes());
+      assertEquals(before, rig.snapshot());
+    }
   }
   @Test void eachChangeRefreshesTheDesk(){
     rig.fa(true).setExtensions(family, List.of(rig.objective(one, "editor", 1)), List.of());

@@ -95,12 +95,12 @@ final class MacAssociations implements Desk{
     fresh.forEach(i -> chosen.put(i.type(), bundleIdentifier(bundle(f, i.objective().program()))));
     choose(f, chosen);
   }
-  public void release(FamilyId f, Predicate<Extension> released){
+  public void release(FamilyId f, Predicate<Extension> released, boolean refresh){
     var all= items(f);
     var gone= all.stream().filter(i -> released.test(i.objective().extension())).toList();
     var emptied= bundles(f).stream().filter(b -> items(b).stream().allMatch(gone::contains)).map(MacAssociations::bundleIdentifier).collect(Collectors.toUnmodifiableSet());
     bundles(f).stream().filter(b -> items(b).isEmpty() || items(b).stream().anyMatch(gone::contains)).forEach(b -> written(f, b, items(b).stream().filter(i -> !gone.contains(i)).toList(), Map.of()));
-    restored(f, gone.stream().map(Item::type).collect(Collectors.toUnmodifiableSet()), emptied);
+    restored(f, gone.stream().map(Item::type).collect(Collectors.toUnmodifiableSet()), emptied, refresh);
   }
   private static void written(FamilyId f, Path bundle, List<Item> items, Map<String,byte[]> added){
     if (items.isEmpty()){ removed(f, bundle); return; }
@@ -176,7 +176,7 @@ final class MacAssociations implements Desk{
     write(choices(), file);
     LinuxAssociations.req(reload);
   }
-  private static void restored(FamilyId f, Set<String> types, Set<String> emptied){
+  private static void restored(FamilyId f, Set<String> types, Set<String> emptied, boolean refresh){
     var file= read(choices());
     var all= handlers(file);
     Predicate<Long> mine= i -> role(all, i).filter(r -> r.startsWith(f.name()+"-") && (emptied.contains(r) || type(all, i).filter(t -> types.stream().anyMatch(t::equalsIgnoreCase)).isPresent())).isPresent();
@@ -194,7 +194,7 @@ final class MacAssociations implements Desk{
     var nothingElse= count(all) == 0 && (long)call("CFDictionaryGetCount", ValueLayout.JAVA_LONG, file) == 1;
     if (finished && absent(kept) && nothingElse){ Util.ofV(() -> Files.deleteIfExists(choices())); }
     else{ write(choices(), file); }
-    LinuxAssociations.req(reload);
+    if (refresh){ LinuxAssociations.req(reload); }
     if (Util.entries(home).isEmpty()){ Util.ofV(() -> Files.deleteIfExists(home)); }
   }
   private static long count(MemorySegment array){ return call("CFArrayGetCount", ValueLayout.JAVA_LONG, array); }

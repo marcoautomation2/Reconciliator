@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -161,7 +162,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     return unwritable(f, Stream.concat(chosen, r.hand().keySet().stream().flatMap(p -> Stream.of(p, p.getParent())))).toList();
   }
   private static Stream<String> unwritable(FamilyId f, Stream<Path> edited){
-    var targets= Stream.concat(Stream.of(home("applications"), home("mime/packages")), sizes.stream().map(s -> iconFile(s, "x").getParent()));
+    var targets= Stream.concat(Stream.of(home("applications"), home("mime/packages"), home("fileassociations")), sizes.stream().map(s -> iconFile(s, "x").getParent()));
     var owned= owned(f).stream().flatMap(p -> Stream.of(p, p.getParent()));
     return Stream.of(targets, owned, edited).flatMap(s -> s).distinct().filter(p -> Files.exists(p) ? !Files.isWritable(p) : !writableForCreation(p)).map(Path::toString);
   }
@@ -181,18 +182,19 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var entries= objectives.stream().collect(Collectors.toMap(o -> typeOf(f, o.extension()), o -> entryFile(f, o.program()).getFileName().toString()));
     var changed= written(f, next, icons);
     forgotten(c -> Optional.of(c.line()).filter(_ -> !entries.containsKey(c.key()) || kept(c, c.key(), entries.get(c.key()))));
-    changed(objectives.stream().map(Objective::extension).toList(), changed);
+    rebuilt(changed);
+    refreshed(objectives.stream().map(Objective::extension).toList(), changed);
   }
   record Release(Set<String> ourTypes, Set<String> systemTypes, Set<String> entries, Set<String> deleted, Map<Path,Optional<String>> hand){}
-  public void release(FamilyId f, Predicate<Extension> released){
+  public void release(FamilyId f, Predicate<Extension> released, boolean refresh){
     var current= declared(f);
     var r= released(f, released);
     var changed= new ArrayList<>(written(f, current.stream().filter(i -> !released.test(i.objective().extension())).toList(), Map.of()));
     r.hand().forEach((p, text) -> text.ifPresentOrElse(t -> Util.write(p, t), () -> Util.ofV(() -> Files.delete(p))));
     changed.addAll(r.hand().keySet());
     var edited= forgotten(c -> forgotten(c, r));
-    if (changed.isEmpty() && !edited){ return; }
-    changed(current.stream().map(i -> i.objective().extension()).filter(released).toList(), changed);
+    if (!changed.isEmpty() || edited){ rebuilt(changed); }
+    if (refresh){ refreshed(current.stream().map(i -> i.objective().extension()).filter(released).toList(), changed); }
   }
   private static Optional<String> forgotten(Choice c, Release r){
     if (r.ourTypes().contains(c.key())){ return Optional.empty(); }
@@ -237,12 +239,14 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     if (lower(type).startsWith(prefix)){ return extension(type.substring(prefix.length())).stream().toList(); }
     return globs.stream().filter(g -> lower(g.type()).equals(lower(type)) && g.suffix() && g.shown().startsWith(".")).flatMap(g -> extension(g.shown().substring(1)).stream()).toList();
   }
-  private static void changed(List<Extension> extensions, List<Path> changed){
-    var touched= changed.stream().filter(p -> p.getParent().equals(home("applications"))).toList();
-    var gone= touched.stream().filter(p -> !Files.exists(p)).map(p -> p.getFileName().toString()).toList();
+  private static void rebuilt(List<Path> changed){
+    var touched= changed.stream().filter(p -> p.getParent().equals(home("applications"))).map(p -> p.getFileName().toString()).toList();
     if (Files.isDirectory(home("mime"))){ run.accept(List.of("update-mime-database", home("mime").toString())); }
-    indexed(home("applications"), touched.stream().map(p -> p.getFileName().toString()).toList());
+    indexed(home("applications"), touched);
     tidy();
+  }
+  private static void refreshed(List<Extension> extensions, List<Path> changed){
+    var gone= changed.stream().filter(p -> p.getParent().equals(home("applications")) && !Files.exists(p)).map(p -> p.getFileName().toString()).toList();
     var theme= home("icons/hicolor");
     if (Files.isDirectory(theme)){ Util.ofV(() -> Files.setLastModifiedTime(theme, FileTime.fromMillis(Math.max(System.currentTimeMillis(), Files.getLastModifiedTime(theme).toMillis() + 1000)))); }
     var shown= extensions.isEmpty() ? "^$" : Util.join(extensions.stream().map(e -> "[.]"+e.name()), "(", "|", ")$");
@@ -253,6 +257,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var wanted= new LinkedHashMap<Path,byte[]>(icons);
     if (!next.isEmpty()){ wanted.put(packageFile(f), utf8(packageText(next))); }
     next.stream().map(i -> i.objective().program()).distinct().forEach(p -> wanted.put(entryFile(f, p), utf8(entry(f, p, next.stream().filter(i -> i.objective().program().equals(p)).toList()))));
+    next.stream().map(i -> i.objective().program()).distinct().forEach(p -> wanted.put(launcher(f, p), launcherText(p)));
     var keep= next.stream().flatMap(i -> sizes.stream().map(s -> iconFile(s, i.icon()))).collect(Collectors.toUnmodifiableSet());
     var stale= owned(f).stream().filter(p -> !wanted.containsKey(p) && !keep.contains(p)).toList();
     var differ= wanted.entrySet().stream().filter(e -> !Arrays.equals(bytes(e.getKey()), e.getValue())).map(Map.Entry::getKey).toList();
@@ -264,6 +269,7 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     }
     if (!next.isEmpty() && !Files.isDirectory(home("mime/application"))){ made("mime/application", true); }
     differ.forEach(p -> Util.write(p, wanted.get(p)));
+    differ.stream().filter(p -> p.getParent().equals(home("fileassociations"))).forEach(p -> Util.ofV(() -> Files.setPosixFilePermissions(p, PosixFilePermissions.fromString("rwx------"))));
     return Util.push(stale, differ);
   }
   private static String packageText(List<Item> items){
@@ -283,11 +289,11 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
     var res= new LinkedHashMap<Extension,Item>();
     for (var file : entryFiles(f)){
       var text= lines(file);
-      var program= text.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().map(m -> Path.of(unhex(m.group(1))));
+      var program= text.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().map(m -> unhex(m.group(1)));
       for (var m : program.isEmpty() ? List.<Matcher>of() : text.stream().map(pictureLine::matcher).filter(Matcher::matches).toList()){
         var e= new Extension(lower(m.group(1)));
         var line= Optional.ofNullable(lines.get(e));
-        if (line.isPresent() && !res.containsKey(e)){ res.put(e, new Item(new Objective(e, program.get(), Path.of(unhex(m.group(2)))), typeIn(line.get()), iconOf(line.get()), line.get())); }
+        if (line.isPresent() && !res.containsKey(e)){ res.put(e, new Item(new Objective(e, program.get(), unhex(m.group(2))), typeIn(line.get()), iconOf(line.get()), line.get())); }
       }
     }
     return List.copyOf(res.values());
@@ -313,7 +319,8 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
   }
   private static List<Path> owned(FamilyId f){
     var icons= sizes.stream().flatMap(s -> listed(iconFile(s, "x").getParent(), ".png").stream().filter(p -> p.getFileName().toString().matches(f.name()+"-[A-Za-z0-9]{1,14}-[0-9a-f]{16}[.]png")));
-    return Stream.of(Stream.of(packageFile(f)).filter(Files::exists), entryFiles(f).stream(), icons).flatMap(s -> s).toList();
+    var launchers= listed(home("fileassociations"), "").stream().filter(p -> p.getFileName().toString().matches(f.name()+"-[0-9a-f]{16}"));
+    return Stream.of(Stream.of(packageFile(f)).filter(Files::exists), entryFiles(f).stream(), icons, launchers).flatMap(s -> s).toList();
   }
   private static List<Glob> globs(FamilyId f){
     var res= new ArrayList<Glob>();
@@ -377,13 +384,21 @@ if [ -n "$2" ]; then sleep 30; forget "$2"; fi
   }
   private static Path home(String folder){ return dataHome().resolve(folder); }
   private static Path packageFile(FamilyId f){ return home("mime/packages").resolve(f.name()+".xml"); }
-  private static Path entryFile(FamilyId f, Path program){ return home("applications").resolve(f.name()+"-"+Util.hash(utf8(program.toString()))+".desktop"); }
+  private static Path entryFile(FamilyId f, Path program){ return home("applications").resolve(f.name()+"-"+Util.hash(Util.bytes(program))+".desktop"); }
+  private static Path launcher(FamilyId f, Path program){ return home("fileassociations").resolve(f.name()+"-"+Util.hash(Util.bytes(program))); }
+  private static byte[] launcherText(Path program){
+    var out= new java.io.ByteArrayOutputStream();
+    out.writeBytes(utf8("#!/bin/sh\nexec '"));
+    for (var b : Util.bytes(program)){ out.writeBytes(b == '\'' ? utf8("'\\''") : new byte[]{b}); }
+    out.writeBytes(utf8("' \"$@\"\n"));
+    return out.toByteArray();
+  }
   private static Path iconFile(int size, String icon){ return home("icons/hicolor/"+size+"x"+size+"/mimetypes").resolve(icon+".png"); }
   static String typeOf(FamilyId f, Extension e){ return "application/x-"+f.name()+"-"+e.name(); }
   private static byte[] utf8(String text){ return text.getBytes(StandardCharsets.UTF_8); }
   private static byte[] bytes(Path file){ return Files.isRegularFile(file) ? Util.of(() -> Files.readAllBytes(file)) : new byte[0]; }
-  private static String hex(Path p){ return HexFormat.of().formatHex(utf8(p.toString())); }
-  private static String unhex(String hex){ return new String(HexFormat.of().parseHex(hex), StandardCharsets.UTF_8); }
+  private static String hex(Path p){ return HexFormat.of().formatHex(Util.bytes(p)); }
+  private static Path unhex(String hex){ return Util.path(HexFormat.of().parseHex(hex)); }
   private static String mimeType(FamilyId f, Extension e, String icon, List<Glob> globs){
     var others= globs.stream().filter(g -> g.matches(e)).toList();
     var weight= 1 + others.stream().mapToInt(Glob::weight).max().orElse(49);
@@ -401,7 +416,7 @@ Exec=%s %%f
 Terminal=false
 MimeType=%s
 %s%s
-%s""".formatted(f.name(), execArg(program.toString()), Util.join(items.stream().map(i -> i.type()+";"), "", "", ""), programKey, hex(program),
+%s""".formatted(f.name(), execArg(launcher(f, program).toString()), Util.join(items.stream().map(i -> i.type()+";"), "", "", ""), programKey, hex(program),
       Util.join(items.stream().map(i -> pictureKey+i.objective().extension().name()+"="+hex(i.objective().picture())+"\n"), "", "", ""));
   }
   private static String execArg(String s){

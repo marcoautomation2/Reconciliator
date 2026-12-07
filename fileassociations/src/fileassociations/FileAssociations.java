@@ -59,9 +59,10 @@ public record FileAssociations(
   }
   public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true)); }
   private void released(FamilyId familyId, Predicate<Extension> released){
+    var held= associations(familyId).stream().filter(o -> released.test(o.extension())).toList();
     var places= desk.notAbleToRelease(familyId, released);
-    if (!places.isEmpty()){ throw notAble.of(familyId, associations(familyId).stream().filter(o -> released.test(o.extension())).toList(), places); }
-    desk.release(familyId, released);
+    if (!places.isEmpty()){ throw notAble.of(familyId, held, places); }
+    desk.release(familyId, released, !held.isEmpty());
   }
   public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId, this).stream().sorted((a, b) -> a.extension().name().compareTo(b.extension().name())).toList(); }
   private static void distinct(List<Extension> extensions){

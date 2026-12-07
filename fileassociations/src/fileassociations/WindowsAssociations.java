@@ -103,7 +103,7 @@ final class WindowsAssociations implements Desk{
   public List<String> notAbleToRelease(FamilyId f, Predicate<Extension> released){
     return chosen(f, released).stream().filter(k -> !deletable(k)).toList();
   }
-  public void release(FamilyId f, Predicate<Extension> released){
+  public void release(FamilyId f, Predicate<Extension> released, boolean refresh){
     var gone= progIds(f).stream().filter(p -> released.test(new Extension(p.substring(f.name().length() + 1)))).toList();
     var chosen= chosen(f, released);
     var listed= openedWith(f, released);
@@ -111,7 +111,7 @@ final class WindowsAssociations implements Desk{
     listed.forEach(v -> deleteValue(v.key(), v.name()));
     gone.forEach(WindowsAssociations::dropped);
     tidyIcons(f);
-    if (!gone.isEmpty() || !chosen.isEmpty() || !listed.isEmpty()){ notifyShell.run(); }
+    if (refresh){ notifyShell.run(); }
   }
   private static void dropped(String progId){
     var e= progId.substring(progId.indexOf('.'));

@@ -137,12 +137,22 @@ final class Rig implements AutoCloseable{
     Util.write(file, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><rect width=\"1\" height=\"1\" fill=\"#%06x\"/></svg>\n".formatted(rgb));
     return file;
   }
-  Path program(String name){
-    var file= root.resolve("programs").resolve(Util.isWindows() ? name+".exe" : name);
-    Util.write(file, "#!/bin/sh\n");
-    var executable= file.toFile().setExecutable(true);
-    assert executable;
+  Path program(String name){ return executable(root.resolve("programs").resolve(Util.isWindows() ? name+".exe" : name)); }
+  Path raw(String relative){ return Path.of(java.net.URI.create(root.toUri()+relative)); }
+  Path executable(Path file){
+    Util.write(file, "#!/bin/sh\necho \"ran $*\" >> '"+root.resolve("launched.log")+"'\n");
+    if (!Util.isWindows()){ Util.ofV(() -> Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))); }
     return file;
+  }
+  List<String> launched(Path entry, String file){
+    var exec= Util.of(() -> Files.readAllLines(entry)).stream().filter(l -> l.startsWith("Exec=\"")).findFirst().orElseThrow();
+    var command= exec.substring("Exec=\"".length(), exec.lastIndexOf('"')).replace("\\\\", "\\");
+    var p= Util.of(new ProcessBuilder(command, file)::start);
+    assertEquals(0, p.onExit().join().exitValue());
+    var log= root.resolve("launched.log");
+    var res= Util.of(() -> Files.readAllLines(log));
+    Util.ofV(() -> Files.delete(log));
+    return res;
   }
   Objective objective(Extension e, String program, int rgb){ return new Objective(e, program(program), picture(rgb)); }
   String snapshot(){

@@ -43,7 +43,9 @@ final class Images{
     return ByteBuffer.allocate(8 + body.length).put("icns".getBytes(StandardCharsets.US_ASCII)).putInt(8 + body.length).put(body).array();
   }
   private static boolean isSvg(Path picture){ return picture.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".svg"); }
-  private static BufferedImage read(Path picture){ return Util.of(() -> ImageIO.read(picture.toFile())); }
+  private static BufferedImage read(Path picture){
+    return Util.of(() -> { try (var in= Files.newInputStream(picture)){ return ImageIO.read(in); } });
+  }
   private static BufferedImage scaled(BufferedImage img, int size){
     var res= img;
     while (res.getWidth() > 2*size){ res = draw(res, res.getWidth() / 2); }
