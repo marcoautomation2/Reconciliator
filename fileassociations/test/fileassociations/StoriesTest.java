@@ -6,6 +6,8 @@ import static fileassociations.Rig.otherFamily;
 import static fileassociations.Rig.three;
 import static fileassociations.Rig.two;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -228,6 +230,23 @@ final class StoriesTest{
   @Test void aProtectedChoiceOnWindowsIsNotAble(){
     if (!Util.isWindows()){ return; }
     fail("check on Windows: deny the deletion of the key UserChoice of .fassocone; setExtensions must end with NotAble naming that key, with no question and no change");
+  }
+  @Test void aReleaseTheDeskDoesNotAllowEndsWithNotAbleAndChangesNothing(){
+    if (Util.isWindows()){ fail("check on Windows: deny the deletion of the key UserChoice of .fassocone that names the ProgId fassoctest.fassocone; releaseExtensions must end with NotAble naming that key, and the desk must not change"); }
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(family, List.of(o), List.of());
+    var locked= Util.isMac() ? MacAssociations.home : rig.root.resolve("etc/mimeapps.list");
+    if (Util.isLinux()){ Util.write(locked, "[Added Associations]\ntext/x-fassocone="+entry(o.program()).getFileName()+";\n"); }
+    var before= rig.snapshot();
+    assertTrue(locked.toFile().setWritable(false));
+    try{
+      assertFalse(Files.isWritable(locked), "This test needs a user that the permission denies: run the tests as a normal user, not as root.");
+      var e= assertThrows(IllegalStateException.class, () -> rig.fa(true).releaseExtensions(family, List.of(one)));
+      assertEquals("NotAble fassoctest [fassocone] ["+locked+"]", e.getMessage());
+    }
+    finally{ locked.toFile().setWritable(true); }
+    assertEquals(before, rig.snapshot());
+    assertEquals(List.of(o), rig.fa(true).associations(family));
   }
   @Test void releasingWhatIsNotThereChangesNothingAndRefreshesNothing(){
     var before= rig.snapshot();
