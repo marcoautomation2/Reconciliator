@@ -211,6 +211,7 @@ A call that changes nothing shows nothing.
 | macOS | The icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
 
 On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
+On Linux, for up to about 15 seconds after the call, a double click in an open window of the file manager or on the desktop can still start the program that opened the file before the call.
 On Linux every file in the home folder of the person whose name ends with an extension of the change keeps its content and its modification time, but the time of its last change of properties moves to the moment of the call.
 
 Two programs can call the library at the same moment: the calls run one after the other.
