@@ -1,11 +1,11 @@
-# FileAssociations
+# fileassociations
 
-A Java library that tells the desk of a person which files a program opens and which icon those files show, on Windows, macOS and Linux, and that takes all of that away again without a trace.
+A Java library that changes which program a desk starts when a person double clicks a file, and which icon the screen shows for that file, on Windows, macOS and Linux; and that takes those changes away again.
 
-- `guide.md`: how to use the library, with the example program as illustration, and what the library leaves on a machine.
-- `fileassociations.jar`: the library, a Java module named `reconciliator`. It needs Java 22 or newer and no other library.
-- `reconciliator/`: the source of the library and its tests.
-- `csv_example/`: an example program, a small editor of CSV files that registers itself for `.csv` at every start and has a button "Unregister".
+- `guide.md`: how to use the library, with the example program as illustration.
+- `fileassociations.jar`: the library, a Java module named `fileassociations`. It needs Java 22 or newer and no other library.
+- `fileassociations/`: the source of the library and its tests.
+- `csv_example/`: an example program, a small editor of CSV files that asks at its first start to open the files ending with `.csv`, and has a button "Unregister".
 - `build/`: the programs that build and test everything. They need only a JDK.
 
 ```
