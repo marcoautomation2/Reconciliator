@@ -98,9 +98,10 @@ final class Util{
     return of(() -> { try (var s= Files.walk(root)){ return s.toList(); } });
   }
   static void rmTree(Path root){ tree(root).stream().sorted(Comparator.reverseOrder()).forEach(f -> ofV(() -> Files.delete(f))); }
-  static byte[] content(Path file){ return Files.isRegularFile(file) ? of(() -> Files.readAllBytes(file)) : new byte[0]; }
+  static byte[] content(Path file){ return readable(file) ? of(() -> Files.readAllBytes(file)) : new byte[0]; }
+  private static boolean readable(Path file){ return Files.isRegularFile(file) && Files.isReadable(file); }
   static List<String> lines(Path file){
-    if (!Files.isRegularFile(file)){ return List.of(); }
+    if (!readable(file)){ return List.of(); }
     try{ return Files.readAllLines(file); }
     catch (MalformedInputException _){ return List.of(); }
     catch (IOException e){ throw new UncheckedIOException(e); }
