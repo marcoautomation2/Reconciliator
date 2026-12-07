@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -27,30 +29,30 @@ final class ImagesTest{
   @Test void aPngPictureIsScaledToEachSize(){
     var picture= rig.picture(0xff0000);
     for (var size : List.of(16, 256)){
-      var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.png(rig.fa(true), picture, size))));
+      var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.png(rig.fa(true), picture, size).orElseThrow())));
       assertEquals(List.of(size, size, Color.red.getRGB()), List.of(png.getWidth(), png.getHeight(), png.getRGB(size / 2, size / 2)));
     }
   }
   @Test void makingAnIconTwiceGivesTheSameBytes(){
     var picture= rig.picture(0x00ff00);
-    assertArrayEquals(Images.png(rig.fa(true), picture, 48), Images.png(rig.fa(true), picture, 48));
-    assertArrayEquals(Images.icns(rig.fa(true), picture), Images.icns(rig.fa(true), picture));
+    assertArrayEquals(Images.png(rig.fa(true), picture, 48).orElseThrow(), Images.png(rig.fa(true), picture, 48).orElseThrow());
+    assertArrayEquals(Images.icns(rig.fa(true), picture).orElseThrow(), Images.icns(rig.fa(true), picture).orElseThrow());
   }
   @Test void anSvgPictureAndAnIcoAreMadeByTheLambdasOfTheCaller(){
     var svg= rig.svg(0x0000ff);
     var png= rig.picture(0x0000ff);
     var asked= new ArrayList<String>();
     var fa= new FileAssociations((_, _) -> null, (_, _, _, _) -> null, (_, _) -> null, (_, _) -> null, (_, _, _) -> null,
-      (p, s) -> { asked.add("svgToPng "+p.getFileName()+" "+s); return new byte[]{1}; },
-      (p, s) -> { asked.add("svgToIco "+p.getFileName()+" "+s); return new byte[]{2}; },
-      (p, s) -> { asked.add("pngToIco "+p.getFileName()+" "+s); return new byte[]{3}; }, _ -> true);
-    assertArrayEquals(new byte[]{1}, Images.png(fa, svg, 22));
-    assertArrayEquals(new byte[]{2}, Images.ico(fa, svg));
-    assertArrayEquals(new byte[]{3}, Images.ico(fa, png));
+      (p, s) -> { asked.add("svgToPng "+p.getFileName()+" "+s); return Optional.of(new byte[]{1}); },
+      (p, s) -> { asked.add("svgToIco "+p.getFileName()+" "+s); return Optional.of(new byte[]{2}); },
+      (p, s) -> { asked.add("pngToIco "+p.getFileName()+" "+s); return Optional.of(new byte[]{3}); }, _ -> true);
+    assertArrayEquals(new byte[]{1}, Images.png(fa, svg, 22).orElseThrow());
+    assertArrayEquals(new byte[]{2}, Images.ico(fa, svg).orElseThrow());
+    assertArrayEquals(new byte[]{3}, Images.ico(fa, png).orElseThrow());
     assertEquals(List.of("svgToPng ff.svg 22", "svgToIco ff.svg [16, 20, 24, 32, 40, 48, 64, 256]", "pngToIco ff.png [16, 20, 24, 32, 40, 48, 64, 256]"), asked);
   }
   @Test void anIcnsHoldsOnePngForEachTypeOfIcon(){
-    var b= ByteBuffer.wrap(Images.icns(rig.fa(true), rig.picture(0x123456)));
+    var b= ByteBuffer.wrap(Images.icns(rig.fa(true), rig.picture(0x123456)).orElseThrow());
     assertEquals("icns", type(b, 0));
     assertEquals(b.capacity(), b.getInt(4));
     var at= 8;
@@ -66,10 +68,14 @@ final class ImagesTest{
   private static String type(ByteBuffer b, int at){ return new String(b.array(), at, 4, StandardCharsets.US_ASCII); }
   @Test void whatIsWrongWithAPicture(){
     var wide= tmp.resolve("wide.png");
-    Util.ofV(() -> ImageIO.write(new java.awt.image.BufferedImage(4, 3, java.awt.image.BufferedImage.TYPE_INT_ARGB), "png", wide.toFile()));
+    Util.ofV(() -> ImageIO.write(new BufferedImage(4, 3, BufferedImage.TYPE_INT_ARGB), "png", wide.toFile()));
     assertEquals(Optional.of("is a PNG image of 4x3 pixels, and a picture must be square"), Images.wrong(wide));
     assertEquals(Optional.of("is not a file"), Images.wrong(tmp));
     assertEquals(Optional.empty(), Images.wrong(rig.svg(1)));
     assertEquals(Optional.empty(), Images.wrong(rig.picture(1)));
+    var truncated= tmp.resolve("truncated.png");
+    Util.write(truncated, Arrays.copyOf(Rig.png(1, 64), 60));
+    assertEquals(Optional.of("is a PNG file that can not be read"), Images.wrong(truncated));
+    assertEquals(Optional.empty(), Images.png(rig.fa(true), truncated, 16));
   }
 }

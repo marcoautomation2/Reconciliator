@@ -6,9 +6,11 @@ import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.lang.ProcessBuilder.Redirect;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -26,8 +28,8 @@ import javax.imageio.ImageIO;
 import fileassociations.MacAssociations.Declared;
 
 final class Rig implements AutoCloseable{
-  static final FamilyId family= new FamilyId("fassoctest");
-  static final FamilyId otherFamily= new FamilyId("fassocother");
+  static final FamilyId familyId= new FamilyId("fassoctest");
+  static final FamilyId otherFamilyId= new FamilyId("fassocother");
   static final Extension one= new Extension("fassocone");
   static final Extension two= new Extension("fassoctwo");
   static final Extension three= new Extension("fassocthree");
@@ -42,9 +44,12 @@ final class Rig implements AutoCloseable{
   final Map<String,List<Declared>> declared= new HashMap<>();
   final Map<String,List<String>> tags= new HashMap<>();
   final Map<String,Path> holders= new HashMap<>();
+  final Map<String,String> desk= new HashMap<>();
+  final List<String> ran= new ArrayList<>();
   private final Path lockFolder= FileAssociations.lockFolder;
   private final Function<String,String> env= LinuxAssociations.env;
   private final Consumer<List<String>> start= LinuxAssociations.start;
+  private final Consumer<List<String>> run= LinuxAssociations.run;
   private final Runnable notifyShell= WindowsAssociations.notifyShell;
   private final Path macHome= MacAssociations.home;
   private final Function<String,List<Declared>> macDeclared= MacAssociations.declared;
@@ -67,16 +72,21 @@ final class Rig implements AutoCloseable{
       MacAssociations.reload = List.of("true");
       return;
     }
-    var vars= Map.of("XDG_DATA_HOME", path("home"), "XDG_DATA_DIRS", path("sys"), "XDG_CONFIG_HOME", path("config"), "XDG_CONFIG_DIRS", path("etc"), "XDG_CURRENT_DESKTOP", "");
-    LinuxAssociations.env = vars::get;
+    desk.putAll(Map.of("XDG_DATA_HOME", path("home"), "XDG_DATA_DIRS", path("sys"), "XDG_CONFIG_HOME", path("config"), "XDG_CONFIG_DIRS", path("etc"), "XDG_CURRENT_DESKTOP", ""));
+    LinuxAssociations.env = desk::get;
     LinuxAssociations.start = started::add;
-    Util.dirs(this.root.resolve("home"));
+    LinuxAssociations.run = this::ran;
+    Util.ofV(() -> Files.createDirectories(this.root.resolve("home")));
     Util.write(this.root.resolve("sys/mime/globs2"), "50:text/x-fassocone:*.fassocone\n50:text/plain:*.txt\n");
     Util.write(this.root.resolve("sys/applications/viewer.desktop"), "[Desktop Entry]\nType=Application\nName=Viewer\nExec=viewer %f\nMimeType=text/x-fassocone;\n");
   }
   private String path(String name){ return root.resolve(name).toString(); }
+  private void ran(List<String> command){
+    ran.add(command.getFirst());
+    if (!command.getFirst().startsWith("kbuildsycoca")){ Util.req(command); }
+  }
   @Override public void close(){
-    try{ fa(true).eradicateAll(family); fa(true).eradicateAll(otherFamily); }
+    try{ fa(true).eradicateAll(familyId); fa(true).eradicateAll(otherFamilyId); }
     finally{ restore(); }
   }
   private void restore(){
@@ -95,6 +105,7 @@ final class Rig implements AutoCloseable{
     }
     LinuxAssociations.env = env;
     LinuxAssociations.start = start;
+    LinuxAssociations.run = run;
   }
   FileAssociations fa(boolean answer){
     return new FileAssociations(
@@ -107,15 +118,15 @@ final class Rig implements AutoCloseable{
       os -> { asked.add(os); return answer; });
   }
   static String shown(List<Objective> objectives){ return objectives.stream().map(o -> o.extension().name()).collect(Collectors.joining(",", "[", "]")); }
-  static byte[] svgToPng(Path svg, int size){
+  static Optional<byte[]> svgToPng(Path svg, int size){
     var text= Util.of(() -> Files.readString(svg));
-    return png(Integer.parseInt(text.replaceAll("(?s).*fill=\"#([0-9a-f]{6})\".*", "$1"), 16), size);
+    return Optional.of(text).filter(t -> t.contains("fill=")).map(t -> png(Integer.parseInt(t.replaceAll("(?s).*fill=\"#([0-9a-f]{6})\".*", "$1"), 16), size));
   }
-  static byte[] toIco(Path picture, List<Integer> sizes){
+  static Optional<byte[]> toIco(Path picture, List<Integer> sizes){
     var out= new ByteArrayOutputStream();
     out.writeBytes(("ico "+sizes+" ").getBytes(StandardCharsets.UTF_8));
     out.writeBytes(Util.of(() -> Files.readAllBytes(picture)));
-    return out.toByteArray();
+    return Optional.of(out.toByteArray());
   }
   static byte[] png(int rgb, int size){
     var img= new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
@@ -138,10 +149,10 @@ final class Rig implements AutoCloseable{
     return file;
   }
   Path program(String name){ return executable(root.resolve("programs").resolve(Util.isWindows() ? name+".exe" : name)); }
-  Path raw(String relative){ return Path.of(java.net.URI.create(root.toUri()+relative)); }
+  Path raw(String relative){ return Path.of(URI.create(root.toUri()+relative)); }
   Path executable(Path file){
     Util.write(file, "#!/bin/sh\necho \"ran $*\" >> '"+root.resolve("launched.log")+"'\n");
-    if (!Util.isWindows()){ Util.ofV(() -> Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"))); }
+    if (!Util.isWindows()){ Util.ofV(() -> Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwx------"))); }
     return file;
   }
   List<String> launched(Path entry, String file){
@@ -156,7 +167,7 @@ final class Rig implements AutoCloseable{
   }
   Objective objective(Extension e, String program, int rgb){ return new Objective(e, program(program), picture(rgb)); }
   String snapshot(){
-    if (Util.isWindows()){ return Util.join(extensions.stream().flatMap(e -> Stream.of(hkcu+"Classes\\."+e.name(), fileExts+"."+e.name(), hkcu+"Classes\\"+family.name()+"."+e.name(), hkcu+"Classes\\"+otherFamily.name()+"."+e.name())).map(k -> k+"\n"+reg("query", k, "/s")), "", "\n", ""); }
+    if (Util.isWindows()){ return Util.join(extensions.stream().flatMap(e -> Stream.of(hkcu+"Classes\\."+e.name(), fileExts+"."+e.name(), hkcu+"Classes\\"+familyId.name()+"."+e.name(), hkcu+"Classes\\"+otherFamilyId.name()+"."+e.name())).map(k -> k+"\n"+reg("query", k, "/s")), "", "\n", ""); }
     var places= Util.isMac() ? List.of(root.resolve("home"), choicesFile()) : List.of(root.resolve("home"), root.resolve("config"), root.resolve("etc"), root.resolve("sys"));
     return Util.join(places.stream().flatMap(p -> Util.tree(p).stream()).sorted().map(this::shown), "", "\n", "");
   }
@@ -176,14 +187,14 @@ final class Rig implements AutoCloseable{
     Util.write(root.resolve("sys/applications").resolve(program+".desktop"), "[Desktop Entry]\nType=Application\nName="+program+"\nExec="+program+" %f\nMimeType="+systemType(e)+";\n");
   }
   static String systemType(Extension e){ return e.equals(one) ? "text/x-fassocone" : "application/x-fassoc-"+e.name(); }
-  String typeOf(Extension e){ return declared.getOrDefault(e.name(), List.of()).stream().map(Declared::type).findFirst().orElse(family.name()+"."+e.name()); }
+  String typeOf(Extension e){ return declared.getOrDefault(e.name(), List.of()).stream().map(Declared::type).findFirst().orElse(familyId.name()+"."+e.name()); }
   private Optional<Path> holder(String e){
-    var types= Stream.concat(Stream.of(family.name()+"."+e, otherFamily.name()+"."+e), declared.getOrDefault(e, List.of()).stream().map(Declared::type)).toList();
+    var types= Stream.concat(Stream.of(familyId.name()+"."+e, otherFamilyId.name()+"."+e), declared.getOrDefault(e, List.of()).stream().map(Declared::type)).toList();
     var json= Files.exists(choicesFile()) ? plutil("-extract", "LSHandlers", "json", "-o", "-", choicesFile().toString()) : "";
     var m= Pattern.compile("\\{\"LSHandlerContentType\":\"([^\"]*)\",\"LSHandlerRoleAll\":\"([^\"]*)\"\\}").matcher(json);
     var res= Optional.ofNullable(holders.get(e));
     while (m.find()){
-      var bundle= MacAssociations.home.resolve(m.group(2)+".app");
+      var bundle= MacAssociations.home.resolve(m.group(2).replaceFirst("^fileassociations[.]", "").replace('.', '_')+".app");
       if (types.stream().anyMatch(m.group(1)::equalsIgnoreCase) && registered.contains(bundle) && Files.exists(bundle)){ res = Optional.of(bundle); }
     }
     return res;
@@ -219,7 +230,7 @@ final class Rig implements AutoCloseable{
       reg("delete", hkcu+"Classes\\."+e.name(), "/f");
       reg("delete", fileExts+"."+e.name(), "/f");
       reg("delete", hkcu+"Classes\\otherProgram."+e.name(), "/f");
-      for (var f : List.of(family, otherFamily)){
+      for (var f : List.of(familyId, otherFamilyId)){
         reg("delete", hkcu+"Classes\\"+f.name()+"."+e.name(), "/f");
         reg("delete", hkcu+"Microsoft\\Windows\\CurrentVersion\\ApplicationAssociationToasts", "/v", f.name()+"."+e.name()+"_."+e.name(), "/f");
       }

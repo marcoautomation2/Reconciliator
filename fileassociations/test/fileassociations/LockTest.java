@@ -37,7 +37,7 @@ final class LockTest{
   }
   @Test void theLockOfOneProcessExcludesAnotherProcessUntilTheEnd() throws Exception{
     FileAssociations.lockFolder = tmp;
-    var file= tmp.resolve("fileassociations.lock");
+    var file= tmp.resolve("lock");
     var java= Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var first= new ProcessBuilder(java, "-ea", "-cp", System.getProperty("java.class.path"), LockTest.class.getName(), tmp.toString()).inheritIO().start();
     until(() -> Files.exists(tmp.resolve("held")));
