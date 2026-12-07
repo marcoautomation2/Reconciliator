@@ -22,14 +22,14 @@ import com.github.weisj.jsvg.parser.SVGLoader;
 import com.github.weisj.jsvg.view.ViewBox;
 
 public final class Icons{
-  public static Optional<byte[]> svgToPng(Path svg, int size){ return rendered(url(svg), size).map(Icons::png); }
-  public static Optional<byte[]> svgToIco(Path svg, List<Integer> sizes){ return rendered(url(svg), sizes.getFirst()).map(_ -> ico(sizes, s -> rendered(url(svg), s).orElseThrow())); }
+  public static Optional<byte[]> svgToPng(Path svg, int size){ return loaded(url(svg)).map(d -> png(drawn(d, size))); }
+  public static Optional<byte[]> svgToIco(Path svg, List<Integer> sizes){ return loaded(url(svg)).map(d -> ico(sizes, s -> drawn(d, s))); }
   public static Optional<byte[]> pngToIco(Path png, List<Integer> sizes){
     try (var in= Files.newInputStream(png)){ return Optional.ofNullable(ImageIO.read(in)).map(image -> ico(sizes, s -> scaled(image, s))); }
     catch (IOException _){ return Optional.empty(); }
   }
-  static Optional<BufferedImage> rendered(URL svg, int size){ return Optional.ofNullable(new SVGLoader().load(svg)).map(d -> drawn(d, size)); }
-  private static BufferedImage drawn(SVGDocument document, int size){
+  static Optional<SVGDocument> loaded(URL svg){ return Optional.ofNullable(new SVGLoader().load(svg)); }
+  static BufferedImage drawn(SVGDocument document, int size){
     var image= new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
     var g= image.createGraphics();
     g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);

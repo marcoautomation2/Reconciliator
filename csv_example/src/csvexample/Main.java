@@ -2,6 +2,7 @@ package csvexample;
 
 import java.awt.Desktop;
 import java.awt.EventQueue;
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -49,7 +50,7 @@ public final class Main{
     catch (CanNotOpen e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
     if (args.length == 1 && args[0].equals(FileAssociations.openedByDesk)){
       var arrived= new CountDownLatch(1);
-      Desktop.getDesktop().setOpenFileHandler(e -> { e.getFiles().forEach(f -> EventQueue.invokeLater(() -> new Editor(Optional.of(f.toPath())))); arrived.countDown(); });
+      Desktop.getDesktop().setOpenFileHandler(e -> opened(e.getFiles(), arrived));
       try{ arrived.await(10, TimeUnit.SECONDS); }
       catch (InterruptedException e){ throw new AssertionError(e); }
       return;
@@ -57,15 +58,23 @@ public final class Main{
     var file= Optional.of(args).filter(a -> a.length == 1).map(a -> Path.of(a[0]).toAbsolutePath());
     EventQueue.invokeLater(() -> new Editor(file));
   }
+  private static void opened(List<File> files, CountDownLatch arrived){
+    files.forEach(f -> EventQueue.invokeLater(() -> new Editor(Optional.of(f.toPath()))));
+    arrived.countDown();
+  }
   static FileAssociations fileAssociations(){
     return new FileAssociations(
       (_, os) -> new CanNotOpen("CSV Example does not open "+shown(os)+": the permission was refused."),
-      (_, os, notWritable, blocked) -> new CanNotOpen("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
-        +blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining())),
+      (_, os, notWritable, blocked) -> new CanNotOpen(notAble(os, notWritable, blocked)),
       (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
       (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
       (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
       Icons::svgToPng, Icons::svgToIco, Icons::pngToIco, Main::allowed);
+  }
+  private static String notAble(List<Objective> objectives, List<Path> notWritable, List<Extension> blocked){
+    var places= notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining());
+    var settings= blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining());
+    return "The desk does not let CSV Example open "+shown(objectives)+"."+places+settings;
   }
   private static String shown(List<Objective> objectives){ return objectives.stream().map(o -> "the files ending with ."+o.extension().name()).collect(Collectors.joining(" and ")); }
   static boolean allowed(List<Objective> objectives){

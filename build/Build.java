@@ -25,7 +25,8 @@ final class Build{
   }
   static void fresh(Path dir){
     gone(dir);
-    dir.toFile().mkdirs();
+    try{ Files.createDirectories(dir); }
+    catch (IOException e){ throw new UncheckedIOException(e); }
   }
   static void gone(Path p){
     tree(p).stream().sorted(Comparator.reverseOrder()).forEach(f -> { try{ Files.delete(f); } catch (IOException e){ throw new UncheckedIOException(e); } });

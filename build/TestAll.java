@@ -7,7 +7,7 @@ final class TestAll{
     Build.library();
     var classes= Build.out.resolve("test");
     Build.fresh(classes);
-    Build.tool("javac", Build.with(List.of("-d", classes.toString(), "-cp", Build.testJar.toString()),
+    Build.tool("javac", Build.with(List.of("--release", "22", "-d", classes.toString(), "-cp", Build.testJar.toString()),
       Build.sources(Path.of("fileassociations", "src", "fileassociations"), Path.of("fileassociations", "test"))));
     var path= classes+File.pathSeparator+Build.testJar;
     System.exit(Build.java(List.of("-ea", "--enable-native-access=ALL-UNNAMED", "-cp", path, "org.junit.platform.console.ConsoleLauncher",

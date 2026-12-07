@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -39,7 +40,7 @@ final class Editor{
     buttons.add(unregister);
     frame.add(buttons, BorderLayout.NORTH);
     frame.add(new JScrollPane(table), BorderLayout.CENTER);
-    frame.setIconImage(Icons.rendered(Main.class.getResource("spreadsheet.svg"), 64).orElseThrow());
+    frame.setIconImage(Icons.drawn(Icons.loaded(Main.class.getResource("spreadsheet.svg")).orElseThrow(), 64));
     frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
     frame.setSize(720, 480);
     frame.setLocationByPlatform(true);
@@ -71,8 +72,7 @@ final class Editor{
       if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION){ return; }
       file = Optional.of(chooser.getSelectedFile().toPath());
     }
-    var rows= IntStream.range(0, cells.getRowCount()).mapToObj(r -> IntStream.range(0, cells.getColumnCount())
-      .mapToObj(c -> quoted(String.valueOf(cells.getValueAt(r, c) == null ? "" : cells.getValueAt(r, c)))).collect(Collectors.joining(","))).toList();
+    var rows= IntStream.range(0, cells.getRowCount()).mapToObj(this::row).toList();
     try{ Files.writeString(file.get(), String.join("\n", rows)+"\n"); }
     catch (IOException e){ throw new UncheckedIOException(e); }
     frame.setTitle(file.get().getFileName()+" - CSV Example");
@@ -81,11 +81,11 @@ final class Editor{
     try{ Main.unregister(); }
     catch (Main.CanNotOpen e){ JOptionPane.showMessageDialog(frame, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); return; }
     Main.withoutFonts();
-    var self= ProcessHandle.current();
-    var launcher= Optional.ofNullable(System.getProperty("jpackage.app-path"));
-    ProcessHandle.allProcesses().filter(p -> !p.equals(self) && launcher.isPresent() && p.info().command().equals(launcher)).forEach(ProcessHandle::destroy);
+    var launcher= Optional.of(System.getProperty("jpackage.app-path"));
+    ProcessHandle.allProcesses().filter(p -> !p.equals(ProcessHandle.current()) && p.info().command().equals(launcher)).forEach(ProcessHandle::destroy);
     System.exit(0);
   }
+  private String row(int r){ return IntStream.range(0, cells.getColumnCount()).mapToObj(c -> quoted(Objects.requireNonNullElse(cells.getValueAt(r, c), "").toString())).collect(Collectors.joining(",")); }
   private static String quoted(String cell){
     if (cell.chars().noneMatch(c -> c == ',' || c == '"' || c == '\n')){ return cell; }
     return "\""+cell.replace("\"", "\"\"")+"\"";
