@@ -5,6 +5,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.spi.ToolProvider;
 import java.util.stream.Stream;
 
@@ -28,16 +29,20 @@ final class Build{
     catch (IOException e){ throw new UncheckedIOException(e); }
   }
   static void fresh(Path dir){
-    tree(dir).stream().sorted(Comparator.reverseOrder()).forEach(f -> f.toFile().delete());
+    gone(dir);
     dir.toFile().mkdirs();
   }
+  static void gone(Path p){
+    tree(p).stream().sorted(Comparator.reverseOrder()).forEach(f -> { try{ Files.delete(f); } catch (IOException e){ throw new UncheckedIOException(e); } });
+  }
+  static final String os= System.getProperty("os.name").toLowerCase(Locale.ROOT);
   static List<String> with(List<String> options, List<String> files){ return Stream.concat(options.stream(), files.stream()).toList(); }
   static void library(){
     if (!Files.isDirectory(Path.of("fileassociations", "src"))){ throw new Error("Run this program from the top folder of the repository."); }
     var classes= out.resolve("library");
     fresh(classes);
     tool("javac", with(List.of("--release", "22", "-d", classes.toString()), sources(Path.of("fileassociations", "src"))));
-    libraryJar.toFile().delete();
+    gone(libraryJar);
     tool("jar", List.of("--create", "--date", "2000-01-01T00:00:02Z", "--file", libraryJar.toString(), "-C", classes.toString(), "."));
   }
   static int java(List<String> args){

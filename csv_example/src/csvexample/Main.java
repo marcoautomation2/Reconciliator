@@ -11,6 +11,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -25,12 +26,12 @@ import fileassociations.Objective;
 
 public final class Main{
   static final FamilyId familyId= new FamilyId("csvexample");
-  @SuppressWarnings("serial") static final class Refused extends RuntimeException{ Refused(String text){ super(text); } }
+  @SuppressWarnings("serial") static final class CanNotOpen extends RuntimeException{ CanNotOpen(String text){ super(text); } }
   private static final Path fonts= Path.of(System.getProperty("user.home"), ".java", "fonts");
   private static final Path before= fonts.resolve("csv_example.before");
   static{
     try{
-      if (System.getProperty("os.name").startsWith("Linux") && !Files.exists(before)){
+      if (System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("linux") && !Files.exists(before)){
         var lines= new ArrayList<String>();
         for (var f : tree(fonts)){ lines.add(Files.isDirectory(f) ? "D\t"+f : "F\t"+f+"\t"+Base64.getEncoder().encodeToString(Files.readAllBytes(f))); }
         Files.createDirectories(fonts);
@@ -45,7 +46,7 @@ public final class Main{
   }
   public static void main(String[] args){
     try{ register(); }
-    catch (Refused e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
+    catch (CanNotOpen e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
     if (args.length == 1 && args[0].equals(FileAssociations.openedByDesk)){
       var arrived= new CountDownLatch(1);
       Desktop.getDesktop().setOpenFileHandler(e -> { e.getFiles().forEach(f -> EventQueue.invokeLater(() -> new Editor(Optional.of(f.toPath())))); arrived.countDown(); });
@@ -58,12 +59,12 @@ public final class Main{
   }
   static FileAssociations fileAssociations(){
     return new FileAssociations(
-      (_, os) -> new Refused("CSV Example does not open "+shown(os)+": the permission was refused."),
-      (_, os, notWritable, blocked) -> new Refused("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
+      (_, os) -> new CanNotOpen("CSV Example does not open "+shown(os)+": the permission was refused."),
+      (_, os, notWritable, blocked) -> new CanNotOpen("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
         +blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining())),
-      (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
-      (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
-      (_, o, wrong) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
+      (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
+      (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
+      (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
       Icons::svgToPng, Icons::svgToIco, Icons::pngToIco, Main::allowed);
   }
   private static String shown(List<Objective> objectives){ return objectives.stream().map(o -> "the files ending with ."+o.extension().name()).collect(Collectors.joining(" and ")); }

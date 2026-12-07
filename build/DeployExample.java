@@ -15,16 +15,14 @@ final class DeployExample{
     try{ Files.copy(Path.of("csv_example", "src", "csvexample", "spreadsheet.svg"), classes.resolve("csvexample").resolve("spreadsheet.svg")); }
     catch (IOException e){ throw new UncheckedIOException(e); }
     var jar= Build.out.resolve("csv_example.jar");
-    jar.toFile().delete();
+    Build.gone(jar);
     Build.tool("jar", List.of("--create", "--file", jar.toString(), "--main-class", "csvexample.Main", "-C", classes.toString(), "."));
     var icons= Build.out.resolve("icons");
     var made= Build.java(List.of("--module-path", jar+File.pathSeparator+modules, "--add-modules", "csv_example", Path.of("build", "IconFiles.java").toString(),
       Path.of("csv_example", "src", "csvexample", "spreadsheet.svg").toString(), icons.toString()));
     if (made != 0){ throw new Error("build/IconFiles.java ended with "+made); }
-    var os= System.getProperty("os.name");
-    var icon= icons.resolve(os.startsWith("Windows") ? "icon.ico" : os.startsWith("Mac") ? "icon.icns" : "icon.png");
-    Build.fresh(Build.out.resolve("csv_example"));
-    Build.out.resolve("csv_example").toFile().delete();
+    var icon= icons.resolve(Build.os.contains("win") ? "icon.ico" : Build.os.contains("mac") ? "icon.icns" : "icon.png");
+    Build.gone(Build.out.resolve("csv_example"));
     Build.tool("jpackage", List.of("--type", "app-image", "--name", "csv_example", "--dest", Build.out.toString(), "--icon", icon.toString(), "--java-options", "--enable-native-access=fileassociations",
       "--java-options", "-Dcsvexample.pictures=$APPDIR", "--input", Path.of("csv_example", "pictures").toString(),
       "--module-path", jar+File.pathSeparator+modules, "--module", "csv_example/csvexample.Main"));

@@ -56,12 +56,12 @@ This is the one of the example program:
 ```java
 static FileAssociations fileAssociations(){
   return new FileAssociations(
-    (_, os) -> new Refused("CSV Example does not open "+shown(os)+": the permission was refused."),
-    (_, os, notWritable, blocked) -> new Refused("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
+    (_, os) -> new CanNotOpen("CSV Example does not open "+shown(os)+": the permission was refused."),
+    (_, os, notWritable, blocked) -> new CanNotOpen("The desk does not let CSV Example open "+shown(os)+"."+notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining())
       +blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining())),
-    (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
-    (_, o) -> new Refused("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
-    (_, o, wrong) -> new Refused("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
+    (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
+    (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
+    (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
     Icons::svgToPng, Icons::svgToIco, Icons::pngToIco, Main::allowed);
 }
 ```
@@ -76,7 +76,7 @@ Each error function receives the `FamilyId` of the call first.
 | NotAble | the desk does not let the library make the change | the Objectives of the change, the files and folders that can not be written, and the extensions whose setting the desk keeps for itself |
 | ReservedExtension | an Objective names an extension that the desk keeps for itself: `http`, `https`, `htm`, `html`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `app`, `pkg`, `mpkg` | that Objective |
 | NoProgram | no program file is at the path of the program of an Objective | that Objective |
-| NoPicture | the picture of an Objective is not a file, is neither an SVG file nor a PNG file, or is a PNG file that can not be read or is not square | that Objective, and what is wrong with the picture, as words that follow the path of the picture in a sentence |
+| NoPicture | the picture of an Objective is not a file, is neither an SVG file nor a PNG file, is a PNG file that can not be read or is not square, or can not be turned into an icon because a conversion of the program returned an empty `Optional` | that Objective, and what is wrong with the picture, as words that follow the path of the picture in a sentence |
 
 After any of these errors the desk is as it was before the call.
 
@@ -115,7 +115,7 @@ The call goes in this order:
 4. The person is asked one question about the Objectives of the list `asked` that do not hold yet. When the answer is no, the call ends with Refused, with no change.
 5. The library applies every Objective of both lists that does not hold yet, and the desk shows the new icons.
 
-So a program can call `setExtensions` at every start: the person is asked once, and later calls change nothing and ask nothing.
+So a program can call `setExtensions` at every start: after a yes, later calls change nothing and ask nothing; after a no, the next call asks again.
 An Objective of the list `silent` is applied with no question.
 
 One program can set several extensions, and one `FamilyId` can set several programs, one for each extension.
@@ -130,18 +130,17 @@ The library makes from it each icon file in each size that the desk uses.
 Java can not read SVG by itself, so the program gives three conversions to the library:
 
 ```java
-public static byte[] svgToPng(Path svg, int size){ return png(rendered(url(svg), size)); }
-public static byte[] svgToIco(Path svg, List<Integer> sizes){ return ico(sizes, s -> rendered(url(svg), s)); }
-public static byte[] pngToIco(Path png, List<Integer> sizes){
-  BufferedImage image;
-  try{ image = ImageIO.read(png.toFile()); }
-  catch (IOException e){ throw new UncheckedIOException(e); }
-  return ico(sizes, s -> scaled(image, s));
+public static Optional<byte[]> svgToPng(Path svg, int size){ return rendered(url(svg), size).map(Icons::png); }
+public static Optional<byte[]> svgToIco(Path svg, List<Integer> sizes){ return rendered(url(svg), sizes.getFirst()).map(_ -> ico(sizes, s -> rendered(url(svg), s).orElseThrow())); }
+public static Optional<byte[]> pngToIco(Path png, List<Integer> sizes){
+  try (var in= Files.newInputStream(png)){ return Optional.ofNullable(ImageIO.read(in)).map(image -> ico(sizes, s -> scaled(image, s))); }
+  catch (IOException _){ return Optional.empty(); }
 }
 ```
 
 - `svgToPng` returns a PNG image of `size` by `size` pixels.
 - `svgToIco` and `pngToIco` return a Windows icon file holding one image for each of the `sizes`.
+- Each returns an empty `Optional` when it can not convert that file; then `setExtensions` ends with NoPicture.
 
 The library asks for the sizes it needs.
 The example draws SVG files with the small library JSVG; its class `Icons` also writes the Windows icon files.
@@ -165,7 +164,7 @@ The example covers the three desks in its `main`:
 ```java
 public static void main(String[] args){
   try{ register(); }
-  catch (Refused e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
+  catch (CanNotOpen e){ JOptionPane.showMessageDialog(null, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); }
   if (args.length == 1 && args[0].equals(FileAssociations.openedByDesk)){
     var arrived= new CountDownLatch(1);
     Desktop.getDesktop().setOpenFileHandler(e -> { e.getFiles().forEach(f -> EventQueue.invokeLater(() -> new Editor(Optional.of(f.toPath())))); arrived.countDown(); });
@@ -190,7 +189,8 @@ static void unregister(){ fileAssociations().eradicateAll(familyId); }
 
 For each extension they take away, the two calls also take away the choices that the person made by hand for the programs of the `FamilyId`, so that a double click on such a file does not start those programs any more.
 Afterwards a double click starts the program that opened those files before the first `setExtensions`; on Windows, and maybe on macOS, the desk asks the person which program to start when the person had chosen a program by hand before.
-A call that has nothing to take away changes nothing.
+A call that finds nothing of the `FamilyId` to take away changes nothing.
+A call that takes away only what the desk kept for the `FamilyId` and did not use changes no icon and no program that a double click starts, so the screen shows nothing.
 The two calls end with NotAble when a file or folder that they must change can not be written, or when the desk does not let a program remove a choice the person made by hand; then nothing has changed.
 
 ## Reading: `associations`
@@ -204,14 +204,13 @@ A call that changes nothing shows nothing.
 
 | Desk | What the person notices |
 |---|---|
-| Linux with GNOME (also Ubuntu), Cinnamon, MATE, Xfce, LXQt, Pantheon; the file managers Files, Nemo, Caja, Thunar, PCManFM-Qt on Sway, i3 or Hyprland | Within about a second only the icons change, on the desktop and in open folder windows. Nothing closes, moves or flickers. |
-| Linux with KDE Plasma 5 or 6 | Within about a second Dolphin shows the new icons; its windows stay open. Between one and two seconds after the call the panel and the icons on the wallpaper disappear, and they are back within four seconds of the call. |
-| Linux with COSMIC | Within about a second the open windows of the file manager close and open again, each on the folder it showed; a copy or a move that the file manager is doing at that moment stops. |
-| Windows | The icons are drawn again. Not yet observed on a real machine. |
-| macOS | The icons are drawn again. Not yet observed on a real machine. |
+| Linux with GNOME (also Ubuntu), Cinnamon, MATE, Xfce, LXQt, Pantheon; the file managers Files, Nemo, Caja, Thunar, PCManFM-Qt on Sway, i3 or Hyprland | The open windows of the file manager draw their icons again; they do not close. The icons on the desktop change too. |
+| Linux with KDE Plasma 5 or 6 | The panels and the icons on the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
+| Linux with COSMIC | The icons on the desktop disappear and then come back. Each open window of the file manager closes and opens again, possibly on another folder; a copy or a move that the file manager is doing at that moment stops. |
+| Windows | The icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
+| macOS | The icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
 
-On Linux nothing more changes on the screen after the first four seconds.
-A call of `releaseExtensions` or `eradicateAll` that takes away no Objective that holds shows nothing, even when it removes what the desk kept and did not use.
+On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
 On Linux every file in the home folder of the person whose name ends with an extension of the change keeps its content and its modification time, but the time of its last change of properties moves to the moment of the call.
 
 Two programs can call the library at the same moment: the calls run one after the other.
@@ -220,7 +219,8 @@ Two programs can call the library at the same moment: the calls run one after th
 
 `csv_example` is a window with a table and the buttons "Open", "Save", "Add row", "Add column" and "Unregister".
 At its first start it asks the person to open the files ending with `.csv`.
-"Unregister" takes `.csv` away, ends every other window of the example, and puts back the font folder of its Java runtime.
+"Unregister" takes `.csv` away and ends every other window of the example.
+On Linux it also puts back the folder `.java/fonts` in the home folder of the person as it was before the first start of the example: the Java runtime of a program with windows writes a small file about fonts there.
 
 To build the library, run its tests, and build the example, from the top folder of the repository:
 

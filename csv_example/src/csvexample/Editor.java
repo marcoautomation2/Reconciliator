@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -38,7 +39,7 @@ final class Editor{
     buttons.add(unregister);
     frame.add(buttons, BorderLayout.NORTH);
     frame.add(new JScrollPane(table), BorderLayout.CENTER);
-    frame.setIconImage(Icons.rendered(Main.class.getResource("spreadsheet.svg"), 64));
+    frame.setIconImage(Icons.rendered(Main.class.getResource("spreadsheet.svg"), 64).orElseThrow());
     frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
     frame.setSize(720, 480);
     frame.setLocationByPlatform(true);
@@ -78,10 +79,11 @@ final class Editor{
   }
   private void unregister(){
     try{ Main.unregister(); }
-    catch (Main.Refused e){ JOptionPane.showMessageDialog(frame, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); return; }
+    catch (Main.CanNotOpen e){ JOptionPane.showMessageDialog(frame, e.getMessage(), "CSV Example", JOptionPane.WARNING_MESSAGE); return; }
     Main.withoutFonts();
     var self= ProcessHandle.current();
-    ProcessHandle.allProcesses().filter(p -> !p.equals(self) && p.info().command().equals(self.info().command())).forEach(ProcessHandle::destroy);
+    var launcher= Optional.ofNullable(System.getProperty("jpackage.app-path"));
+    ProcessHandle.allProcesses().filter(p -> !p.equals(self) && launcher.isPresent() && p.info().command().equals(launcher)).forEach(ProcessHandle::destroy);
     System.exit(0);
   }
   private static String quoted(String cell){
@@ -90,7 +92,7 @@ final class Editor{
   }
   static List<List<String>> read(Path file){
     String text;
-    try{ text = Files.readString(file); }
+    try{ text = new String(Files.readAllBytes(file), StandardCharsets.UTF_8); }
     catch (IOException e){ throw new UncheckedIOException(e); }
     var rows= new ArrayList<List<String>>();
     var row= new ArrayList<String>();
