@@ -187,12 +187,12 @@ final class MacAssociations implements Desk{
     var back= LongStream.range(0, count(keptAll)).boxed().filter(i -> type(keptAll, i).filter(t -> types.stream().anyMatch(t::equalsIgnoreCase)).isPresent()).toList();
     back.forEach(i -> call("CFArrayAppendValue", null, all, ptr("CFArrayGetValueAtIndex", keptAll, i)));
     back.reversed().forEach(i -> call("CFArrayRemoveValueAtIndex", null, keptAll, i));
-    var created= absent(kept);
-    if (count(keptAll) == 0){ Util.ofV(() -> Files.deleteIfExists(previous(f))); }
+    var finished= count(keptAll) == 0 && LongStream.range(0, count(all)).noneMatch(i -> role(all, i).filter(r -> r.startsWith(f.name()+"-")).isPresent());
+    if (finished){ Util.ofV(() -> Files.deleteIfExists(previous(f))); }
     else{ write(previous(f), kept); }
     if (named.isEmpty() && back.isEmpty()){ return; }
     var nothingElse= count(all) == 0 && (long)call("CFDictionaryGetCount", ValueLayout.JAVA_LONG, file) == 1;
-    if (created && nothingElse && count(keptAll) == 0){ Util.ofV(() -> Files.deleteIfExists(choices())); }
+    if (finished && absent(kept) && nothingElse){ Util.ofV(() -> Files.deleteIfExists(choices())); }
     else{ write(choices(), file); }
     LinuxAssociations.req(reload);
     if (Util.entries(home).isEmpty()){ Util.ofV(() -> Files.deleteIfExists(home)); }
