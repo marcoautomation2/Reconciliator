@@ -84,7 +84,7 @@ public record FileAssociations(
     try{ Files.createDirectories(lockFolder); }
     catch (IOException _){ throw new Error("Broken Environment"); }
     try{ while (!lockedOnce(body)){} }
-    finally{ missing.stream().takeWhile(d -> Util.entries(d).isEmpty()).forEach(d -> d.toFile().delete()); }
+    finally{ Stream.concat(Stream.of(lockFolder), missing.stream()).distinct().takeWhile(d -> Util.entries(d).isEmpty()).forEach(d -> d.toFile().delete()); }
   }
   private static boolean lockedOnce(Runnable body){
     var file= lockFolder.resolve("lock");

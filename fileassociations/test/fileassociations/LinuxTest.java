@@ -335,6 +335,17 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).eradicateAll(familyId);
     assertEquals("[MIME Cache]\ntext/x-other=other.desktop;\n", read(cache));
   }
+  @Test void theFolderOfTheLibraryLeavesWithItsLastFile(){
+    var lock= FileAssociations.lockFolder;
+    FileAssociations.lockFolder = home("fileassociations");
+    try{
+      rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
+      assertTrue(Files.isDirectory(home("fileassociations")));
+      rig.fa(true).eradicateAll(familyId);
+      assertFalse(Files.exists(home("fileassociations")));
+    }
+    finally{ FileAssociations.lockFolder = lock; }
+  }
   @Test void whatTheDeskHadBeforeIsThereAfterTheLastFamilyIdLeft(){
     var files= List.of(home("mime/mime.cache"), home("mime/globs2"), home("applications/mimeinfo.cache"));
     files.forEach(f -> Util.write(f, ""));
