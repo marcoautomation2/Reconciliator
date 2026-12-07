@@ -1,107 +1,81 @@
 package fileassociations;
 
+import java.awt.GraphicsEnvironment;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
-import java.nio.file.NoSuchFileException;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
-import java.awt.image.BufferedImage;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiFunction;
-import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
-
-public final class FileAssociations{
+public record FileAssociations(
+    BiFunction<FamilyId,List<Objective>,RuntimeException> refused,
+    NotAble notAble,
+    BiFunction<FamilyId,Objective,RuntimeException> reservedExtension,
+    BiFunction<FamilyId,Objective,RuntimeException> noProgram,
+    NoPicture noPicture,
+    BiFunction<Path,Integer,byte[]> svgToPng,
+    BiFunction<Path,List<Integer>,byte[]> svgToIco,
+    BiFunction<Path,List<Integer>,byte[]> pngToIco,
+    Predicate<List<Objective>> ask){
+  public interface NotAble{ RuntimeException of(FamilyId familyId, List<Objective> objectives, List<String> places); }
+  public interface NoPicture{ RuntimeException of(FamilyId familyId, Objective objective, String wrong); }
   public static final String openedByDesk= "OpenedByDesk";
+  public static final List<String> reservedExtensions= List.of("http", "https", "htm", "html", "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "app", "pkg", "mpkg");
   static Path lockFolder= Util.isWindows() ? Path.of(System.getenv("LOCALAPPDATA")) : Util.isLinux() ? LinuxAssociations.dataHome() : MacAssociations.home.getParent();
-  public static void reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command, Path programIcon,
-      Map<String,Path> icons, List<String> taken, BiFunction<Path,Integer,BufferedImage> svg, Consumer<Path> replaced,
-      Function<String,RuntimeException> ambiguous,
-      Function<Map<String,String>,RuntimeException> notOurs,
-      Function<Map<String,String>,RuntimeException> notTaken,
-      Function<String,RuntimeException> notWritable,
-      Function<String,RuntimeException> halfDone){
-    var images= new HashMap<Path,byte[]>();
-    var extensions= icons.entrySet().stream().map(e -> new Icon(e.getKey(), images.computeIfAbsent(e.getValue(), p -> Images.png(p, svg)))).toList();
-    var programPng= extensions.isEmpty() ? new byte[0] : Images.png(programIcon, svg);
-    locked(() -> _reconcile(identity, name, belongsToFamily, command, extensions, taken, programPng, replaced, ambiguous, notOurs, notTaken, notWritable, halfDone), notWritable);
+  static final Desk desk= Util.isWindows() ? new WindowsAssociations() : Util.isLinux() ? new LinuxAssociations() : new MacAssociations();
+  public FileAssociations{ if (GraphicsEnvironment.isHeadless()){ throw new Error("FileAssociations needs a desk with a screen, and this Java runtime is headless."); } }
+  public void setExtensions(FamilyId familyId, List<Objective> silent, List<Objective> asked){
+    var all= Util.push(silent, asked);
+    distinct(all.stream().map(Objective::extension).toList());
+    locked(() -> set(familyId, all, asked));
   }
-  static void _reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command,
-      List<Icon> extensions, List<String> taken, byte[] programPng, Consumer<Path> replaced,
-      Function<String,RuntimeException> ambiguous,
-      Function<Map<String,String>,RuntimeException> notOurs,
-      Function<Map<String,String>,RuntimeException> notTaken,
-      Function<String,RuntimeException> notWritable,
-      Function<String,RuntimeException> halfDone){
-    var names= extensions.stream().map(Icon::extension).toList();
-    assert names.containsAll(taken);
-    assert names.stream().allMatch(e -> e.matches("\\.[a-z0-9][a-z0-9+._-]*"));
-    assert identity.matches("[A-Za-z][A-Za-z0-9_]*") && belongsToFamily.test(identity);
-    assert !name.contains("\n");
-    var existing= identities(belongsToFamily);
-    if (existing.size() > 1){ throw ambiguous.apply(Util.join(existing, "", "\n", "")); }
-    var holders= holders(names);
-    var foreign= new LinkedHashMap<>(holders);
-    foreign.keySet().removeAll(taken);
-    foreign.values().removeIf(belongsToFamily);
-    if (!foreign.isEmpty()){ throw notOurs.apply(Collections.unmodifiableMap(foreign)); }
-    var takenOver= names.stream().filter(e -> taken.contains(e) || !holders.getOrDefault(e, identity).equals(identity)).toList();
-    if (Util.isWindows()){ WindowsAssociations.reconcile(identity, name, belongsToFamily, command, extensions, existing, takenOver, programPng, replaced, notTaken, notWritable, halfDone); return; }
-    if (Util.isLinux()){ LinuxAssociations.reconcile(identity, name, belongsToFamily, command, extensions, existing, takenOver, programPng, replaced, notTaken, notWritable, halfDone); return; }
-    MacAssociations.reconcile(identity, name, command, extensions, existing, takenOver, programPng, replaced, notTaken, notWritable, halfDone);
+  private void set(FamilyId familyId, List<Objective> all, List<Objective> asked){
+    all.stream().filter(o -> reservedExtensions.contains(o.extension().name())).findFirst().ifPresent(o -> { throw reservedExtension.apply(familyId, o); });
+    all.stream().filter(o -> !Files.isRegularFile(o.program()) || !Files.isExecutable(o.program())).findFirst().ifPresent(o -> { throw noProgram.apply(familyId, o); });
+    all.forEach(o -> Images.wrong(o.picture()).ifPresent(w -> { throw noPicture.of(familyId, o, w); }));
+    var held= desk.associations(familyId, this);
+    var todo= all.stream().filter(o -> !held.contains(o)).toList();
+    if (todo.isEmpty()){ return; }
+    var places= desk.notAble(familyId, todo, this);
+    if (!places.isEmpty()){ throw notAble.of(familyId, todo, places); }
+    var question= asked.stream().filter(todo::contains).toList();
+    if (!question.isEmpty() && !ask.test(question)){ throw refused.apply(familyId, question); }
+    desk.commit(familyId, todo, this);
   }
-  public static List<String> identities(Predicate<String> belongsToFamily){
-    if (Util.isWindows()){ return WindowsAssociations.existingIdentities(belongsToFamily); }
-    if (Util.isLinux()){ return LinuxAssociations.existingIdentities(belongsToFamily); }
-    if (Util.isMac()){ return MacAssociations.existingIdentities(belongsToFamily); }
-    throw new AssertionError();
+  public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
+    distinct(extensions);
+    locked(() -> released(familyId, extensions::contains));
   }
-  public static void eradicateAll(Predicate<String> belongsToFamily, Function<String,RuntimeException> notWritable, Function<String,RuntimeException> halfDone){
-    locked(() -> {
-      if (Util.isWindows()){ WindowsAssociations.eradicateAll(belongsToFamily, halfDone); return; }
-      if (Util.isLinux()){ LinuxAssociations.eradicateAll(belongsToFamily, notWritable, halfDone); return; }
-      MacAssociations.eradicateAll(belongsToFamily, notWritable, halfDone);
-    }, notWritable);
+  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true)); }
+  private void released(FamilyId familyId, Predicate<Extension> released){
+    var places= desk.notAbleToRelease(familyId, released);
+    if (!places.isEmpty()){ throw notAble.of(familyId, associations(familyId).stream().filter(o -> released.test(o.extension())).toList(), places); }
+    desk.release(familyId, released);
   }
-  public static List<String> declared(String identity){
-    if (Util.isWindows()){ return WindowsAssociations.declared(identity); }
-    if (Util.isLinux()){ return LinuxAssociations.declared(identity); }
-    return MacAssociations.declared(identity);
+  public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId, this).stream().sorted((a, b) -> a.extension().name().compareTo(b.extension().name())).toList(); }
+  private static void distinct(List<Extension> extensions){
+    var twice= extensions.stream().filter(e -> extensions.indexOf(e) != extensions.lastIndexOf(e)).findFirst();
+    twice.ifPresent(e -> { throw new IllegalArgumentException("The extension \""+e.name()+"\" is twice in the Objectives or the Extensions of one call: a call names each extension at most once."); });
   }
-  public static Map<String,String> holders(List<String> extensions){
-    if (Util.isWindows()){ return WindowsAssociations.holders(extensions); }
-    if (Util.isLinux()){ return LinuxAssociations.holders(extensions); }
-    return MacAssociations.holders(extensions);
-  }
-  public static Optional<Path> commandOf(String identity){
-    if (Util.isWindows()){ return WindowsAssociations.commandOf(identity); }
-    if (Util.isLinux()){ return LinuxAssociations.commandOf(identity); }
-    return MacAssociations.commandOf(identity);
-  }
-  static void locked(Runnable body, Function<String,RuntimeException> notWritable){
+  static void locked(Runnable body){
     var missing= Stream.iterate(lockFolder, Objects::nonNull, Path::getParent).takeWhile(d -> !Files.exists(d)).toList();
     try{ Files.createDirectories(lockFolder); }
-    catch (IOException _){ throw notWritable.apply(lockFolder.toString()); }
-    try{ while (!lockedOnce(body, notWritable)){} }
+    catch (IOException _){ throw new Error("Broken Environment"); }
+    try{ while (!lockedOnce(body)){} }
     finally{ missing.stream().takeWhile(d -> Util.entries(d).isEmpty()).forEach(d -> d.toFile().delete()); }
   }
-  private static boolean lockedOnce(Runnable body, Function<String,RuntimeException> notWritable){
+  private static boolean lockedOnce(Runnable body){
     var file= lockFolder.resolve("fileassociations.lock");
     var mine= String.valueOf(ProcessHandle.current().pid()).getBytes(StandardCharsets.UTF_8);
     try (var ch= FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE)){
@@ -119,23 +93,9 @@ public final class FileAssociations{
     }
     catch (NoSuchFileException _){ return false; }
     catch (AccessDeniedException e){
-      if (!Files.isWritable(lockFolder) || Files.exists(file) && !Files.isWritable(file)){ throw notWritable.apply(lockFolder.toString()); }
+      if (!Files.isWritable(lockFolder) || Files.exists(file) && !Files.isWritable(file)){ throw new Error("Broken Environment"); }
       return false;
     }
     catch (IOException e){ throw new UncheckedIOException(e); }
-  }
-  static void refuseUntaken(Map<String,List<String>> locations, Function<Map<String,String>,RuntimeException> notTaken){
-    var res= new LinkedHashMap<String,String>();
-    locations.forEach((e, ls) -> { if (!ls.isEmpty()){ res.put(e, Util.join(ls, "", "\n", "")); } });
-    if (!res.isEmpty()){ throw notTaken.apply(Collections.unmodifiableMap(res)); }
-  }
-  static boolean same(List<String> existing, String identity, List<Path> files, Map<Path,byte[]> wanted){
-    var exactlyWanted= existing.stream().allMatch(identity::equals) && Set.copyOf(files).equals(wanted.keySet());
-    if (!exactlyWanted){ return false; }
-    return wanted.entrySet().stream().allMatch(e -> Arrays.equals(Util.of(() -> Files.readAllBytes(e.getKey())), e.getValue()));
-  }
-  static String baseName(Path file){
-    var name= file.getFileName().toString();
-    return name.substring(0, name.lastIndexOf('.'));
   }
 }

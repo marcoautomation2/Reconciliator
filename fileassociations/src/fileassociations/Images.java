@@ -2,51 +2,48 @@ package fileassociations;
 
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Locale;
-import java.util.function.BiFunction;
+import java.util.Map;
+import java.util.Optional;
 
 import javax.imageio.ImageIO;
 
-public final class Images{
-  public static final List<Integer> sizes= List.of(16, 20, 24, 32, 40, 48, 64, 256);
-  public static byte[] png(Path image, BiFunction<Path,Integer,BufferedImage> svg){ return png(scaled(read(image, svg), 256)); }
-  public static byte[] ico(Path image, BiFunction<Path,Integer,BufferedImage> svg){ return ico(read(image, svg)); }
-  public static byte[] icns(Path image, BiFunction<Path,Integer,BufferedImage> svg){ return icns(png(image, svg)); }
-  static byte[] icns(byte[] png){
-    return ByteBuffer.allocate(16 + png.length).put("icns".getBytes(StandardCharsets.UTF_8)).putInt(16 + png.length).put("ic08".getBytes(StandardCharsets.UTF_8)).putInt(8 + png.length).put(png).array();
+final class Images{
+  static final List<Integer> icoSizes= List.of(16, 20, 24, 32, 40, 48, 64, 256);
+  static final List<Map.Entry<String,Integer>> icnsTypes= List.of(Map.entry("icp4", 16), Map.entry("icp5", 32), Map.entry("icp6", 64), Map.entry("ic07", 128), Map.entry("ic08", 256),
+    Map.entry("ic09", 512), Map.entry("ic10", 1024), Map.entry("ic11", 32), Map.entry("ic12", 64), Map.entry("ic13", 256), Map.entry("ic14", 512));
+  static Optional<String> wrong(Path picture){
+    if (!Files.isRegularFile(picture)){ return Optional.of("is not a file"); }
+    if (isSvg(picture)){ return Optional.empty(); }
+    if (!picture.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png")){ return Optional.of("is neither an SVG file nor a PNG file"); }
+    var image= read(picture);
+    if (image == null){ return Optional.of("is a PNG file that can not be read"); }
+    if (image.getWidth() != image.getHeight()){ return Optional.of("is a PNG image of "+image.getWidth()+"x"+image.getHeight()+" pixels, and a picture must be square"); }
+    return Optional.empty();
   }
-  static byte[] ico(byte[] png){ return ico(Util.of(() -> ImageIO.read(new ByteArrayInputStream(png)))); }
-  private static byte[] ico(BufferedImage src){
-    var frames= sizes.stream().map(s -> frame(scaled(src, s))).toList();
-    var header= ByteBuffer.allocate(6 + 16*sizes.size()).order(ByteOrder.LITTLE_ENDIAN);
-    header.putShort((short)0).putShort((short)1).putShort((short)sizes.size());
-    var offset= header.capacity();
-    for (var i= 0; i < sizes.size(); i += 1){
-      var s= sizes.get(i);
-      header.put((byte)s.intValue()).put((byte)s.intValue()).put((byte)0).put((byte)0)
-        .putShort((short)1).putShort((short)32).putInt(frames.get(i).length).putInt(offset);
-      offset += frames.get(i).length;
-    }
+  static byte[] png(FileAssociations fa, Path picture, int size){
+    if (isSvg(picture)){ return fa.svgToPng().apply(picture, size); }
+    return png(scaled(read(picture), size));
+  }
+  static byte[] ico(FileAssociations fa, Path picture){ return (isSvg(picture) ? fa.svgToIco() : fa.pngToIco()).apply(picture, icoSizes); }
+  static byte[] icns(FileAssociations fa, Path picture){
     var out= new ByteArrayOutputStream();
-    out.writeBytes(header.array());
-    frames.forEach(out::writeBytes);
-    return out.toByteArray();
+    for (var t : icnsTypes){
+      var png= png(fa, picture, t.getValue());
+      out.writeBytes(ByteBuffer.allocate(8).put(t.getKey().getBytes(StandardCharsets.US_ASCII)).putInt(8 + png.length).array());
+      out.writeBytes(png);
+    }
+    var body= out.toByteArray();
+    return ByteBuffer.allocate(8 + body.length).put("icns".getBytes(StandardCharsets.US_ASCII)).putInt(8 + body.length).put(body).array();
   }
-  private static BufferedImage read(Path image, BiFunction<Path,Integer,BufferedImage> svg){
-    var isSvg= image.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".svg");
-    var src= isSvg ? svg.apply(image, 256) : Util.of(() -> ImageIO.read(image.toFile()));
-    Util.check(src != null, "The icon \""+image+"\" is not an image: an icon must be a square SVG or PNG image.");
-    Util.check(src.getWidth() == src.getHeight(), "The icon \""+image+"\" is "+src.getWidth()+"x"+src.getHeight()
-      +" pixels, but an icon must be square: its width and its height must be equal, for example 256x256.");
-    return src;
-  }
+  private static boolean isSvg(Path picture){ return picture.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".svg"); }
+  private static BufferedImage read(Path picture){ return Util.of(() -> ImageIO.read(picture.toFile())); }
   private static BufferedImage scaled(BufferedImage img, int size){
     var res= img;
     while (res.getWidth() > 2*size){ res = draw(res, res.getWidth() / 2); }
@@ -60,25 +57,6 @@ public final class Images{
     g.drawImage(img, 0, 0, size, size, null);
     g.dispose();
     return res;
-  }
-  private static byte[] frame(BufferedImage img){
-    if (img.getWidth() == 256){ return png(img); }
-    var s= img.getWidth();
-    var maskRow= (s + 31) / 32 * 4;
-    var b= ByteBuffer.allocate(40 + s*s*4 + maskRow*s).order(ByteOrder.LITTLE_ENDIAN);
-    b.putInt(40).putInt(s).putInt(2 * s).putShort((short)1).putShort((short)32)
-      .putInt(0).putInt(s*s*4 + maskRow*s).putInt(0).putInt(0).putInt(0).putInt(0);
-    for (var y= 0; y < s; y += 1){
-      for (var x= 0; x < s; x += 1){ b.putInt(img.getRGB(x, s - 1 - y)); }
-    }
-    for (var y= 0; y < s; y += 1){
-      var row= new byte[maskRow];
-      for (var x= 0; x < s; x += 1){
-        if (img.getRGB(x, s - 1 - y)>>>24 == 0){ row[x / 8] |= (byte)(0x80 >> (x % 8)); }
-      }
-      b.put(row);
-    }
-    return b.array();
   }
   private static byte[] png(BufferedImage img){
     var out= new ByteArrayOutputStream();

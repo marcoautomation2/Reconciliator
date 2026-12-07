@@ -25,7 +25,7 @@ final class LockTest{
   static void main(String[] args){
     var folder= Path.of(args[0]);
     FileAssociations.lockFolder = folder;
-    FileAssociations.locked(() -> heldUntilReleased(folder), IllegalStateException::new);
+    FileAssociations.locked(() -> heldUntilReleased(folder));
   }
   private static void heldUntilReleased(Path folder){
     Util.ofV(() -> Files.createFile(folder.resolve("held")));
@@ -44,7 +44,7 @@ final class LockTest{
     try (var ch= FileChannel.open(file, StandardOpenOption.WRITE)){ assertNull(ch.tryLock(Long.MAX_VALUE - 1, 1, false)); }
     var ran= new ArrayList<String>();
     Files.createFile(tmp.resolve("release"));
-    FileAssociations.locked(() -> ran.add("second"), IllegalStateException::new);
+    FileAssociations.locked(() -> ran.add("second"));
     assertEquals(0, first.waitFor());
     assertEquals(List.of("second"), ran);
     assertFalse(Files.exists(file));

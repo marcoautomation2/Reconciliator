@@ -1,6 +1,7 @@
 package fileassociations;
 
 import static java.nio.charset.StandardCharsets.UTF_16LE;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -13,77 +14,135 @@ import java.lang.invoke.MethodHandle;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-
-final class WindowsAssociations{
-  public record Entry(String key, String name, String data){}
+final class WindowsAssociations implements Desk{
+  record Entry(String key, String name, String data){}
+  record Item(Objective objective, String progId, Path icon){}
   private static final String classes= "HKEY_CURRENT_USER\\Software\\Classes\\";
-  private static final String registeredApplications= "HKEY_CURRENT_USER\\Software\\RegisteredApplications";
-  private static final String softwareRoot= "HKEY_CURRENT_USER\\Software";
   private static final String fileExts= "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\";
+  private static final String toasts= "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\ApplicationAssociationToasts";
+  private static final String pictureValue= "FileAssociationsPicture";
+  private static final String previousValue= "FileAssociationsPrevious";
   private static final int assocChanged= 0x08000000;
   private static final int notFound= 2;
   private static final int noMoreItems= 259;
   private static final int moreData= 234;
   private static final int regSz= 1;
+  private static final int regDword= 4;
   private static final int onlyRegSz= 2;
   private static final int keyRead= 0x20019;
   private static final int delete= 0x00010000;
   private static final int accessDenied= 5;
   private static final int nameMax= 16384;
-  private static final int formatFromSystem= 0x12FF;
   private static final Pattern opened= Pattern.compile("\"([^\"]*)\" \"%1\"");
-  public static Runnable notifyShell= WindowsAssociations::notifyShellOfChange;
-  static void reconcile(String identity, String name, Predicate<String> belongsToFamily, Path command,
-      List<Icon> extensions, List<String> existing, List<String> takenOver, byte[] programPng, Consumer<Path> replaced,
-      Function<Map<String,String>,RuntimeException> notTaken,
-      Function<String,RuntimeException> notWritable,
-      Function<String,RuntimeException> halfDone){
-    var locked= new LinkedHashMap<String,List<String>>();
-    takenOver.forEach(e -> locked.put(e, choices(e).flatMap(k -> tree(k).stream()).filter(k -> !deletable(k)).toList()));
-    FileAssociations.refuseUntaken(locked, notTaken);
-    takenOver.stream().flatMap(WindowsAssociations::choices).forEach(k -> deleteKey(k, notWritable));
-    var left= leftovers(existing, belongsToFamily);
-    if (left.isEmpty() && alreadyMatches(existing, identity, name, command, extensions, programPng)){ return; }
-    existing.forEach(s -> commandOf(s).filter(c -> !c.equals(command)).ifPresent(replaced));
-    existing.forEach(s -> eradicate(s, belongsToFamily, halfDone));
-    left.forEach(p -> dropClaim("."+p.substring(p.lastIndexOf('.') + 1), p, belongsToFamily, halfDone));
-    if (!extensions.isEmpty()){
-      extensions.forEach(icon -> forgetOpenWithHistory(icon.extension(), belongsToFamily, halfDone));
-      var previous= new LinkedHashMap<String,String>();
-      extensions.forEach(icon -> value(classes+icon.extension(), "").ifPresent(p -> previous.put(icon.extension(), p)));
-      Stream.concat(Stream.of(programPng), extensions.stream().map(Icon::png)).forEach(png -> Util.write(ico(identity, png), Images.ico(png)));
-      setup(identity, name, command, extensions, programPng, previous).forEach(e -> set(e, halfDone));
+  static Runnable notifyShell= WindowsAssociations::notifyShellOfChange;
+  public List<Objective> associations(FamilyId f, FileAssociations fa){
+    return declared(f).stream().filter(i -> inEffect(i, fa)).map(Item::objective).toList();
+  }
+  private static boolean inEffect(Item i, FileAssociations fa){
+    var e= "."+i.objective().extension().name();
+    var chosen= value(fileExts+e+"\\UserChoiceLatest\\ProgId", "ProgId").or(() -> value(fileExts+e+"\\UserChoice", "ProgId")).or(() -> value("HKEY_CLASSES_ROOT\\"+e, ""));
+    var command= value(classes+i.progId()+"\\shell\\open\\command", "").equals(Optional.of(openCommand(i.objective().program())));
+    return chosen.equals(Optional.of(i.progId())) && command && Images.wrong(i.objective().picture()).isEmpty()
+      && Files.isRegularFile(i.icon()) && Arrays.equals(Util.of(() -> Files.readAllBytes(i.icon())), Images.ico(fa, i.objective().picture()));
+  }
+  private static List<Item> declared(FamilyId f){
+    var res= new ArrayList<Item>();
+    for (var progId : progIds(f)){
+      var program= value(classes+progId+"\\shell\\open\\command", "").map(opened::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1)));
+      var picture= value(classes+progId, pictureValue).filter(v -> v.matches("(?:[0-9a-f]{2})+")).map(v -> Path.of(new String(HexFormat.of().parseHex(v), UTF_8)));
+      var icon= value(classes+progId+"\\DefaultIcon", "").filter(v -> v.endsWith(",0")).map(v -> Path.of(v.substring(0, v.length() - 2)));
+      var e= new Extension(progId.substring(f.name().length() + 1));
+      if (program.isPresent() && picture.isPresent() && icon.isPresent()){ res.add(new Item(new Objective(e, program.get(), picture.get()), progId, icon.get())); }
     }
+    return List.copyOf(res);
+  }
+  private static List<String> progIds(FamilyId f){ return subkeys(classes.substring(0, classes.length() - 1)).stream().filter(k -> k.startsWith(f.name()+".") && k.substring(f.name().length() + 1).matches("[a-z0-9]{1,14}")).toList(); }
+  public List<String> notAble(FamilyId f, List<Objective> objectives, FileAssociations fa){
+    return objectives.stream().flatMap(o -> choices("."+o.extension().name())).flatMap(k -> tree(k).stream()).filter(k -> !deletable(k)).toList();
+  }
+  public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
+    for (var o : objectives){
+      var e= "."+o.extension().name();
+      var progId= progId(f, o.extension());
+      choices(e).forEach(WindowsAssociations::deleteKey);
+      var previous= value(classes+progId, previousValue).or(() -> value(classes+e, "").filter(p -> !p.equals(progId) && !p.isEmpty()));
+      var ico= Images.ico(fa, o.picture());
+      var file= icons(f).resolve(Util.hash(ico)+".ico");
+      Util.write(file, ico);
+      deleteKey(classes+progId);
+      setup(f, o, file, previous).forEach(WindowsAssociations::set);
+      setDword(toasts, progId+"_"+e);
+    }
+    tidyIcons(f);
     notifyShell.run();
   }
-  static void eradicateAll(Predicate<String> belongsToFamily, Function<String,RuntimeException> halfDone){
-    var existing= existingIdentities(belongsToFamily);
-    var left= leftovers(existing, belongsToFamily);
-    Util.entries(FileAssociations.lockFolder).stream().map(d -> d.getFileName().toString()).filter(n -> n.endsWith("_icons") && belongsToFamily.test(n.substring(0, n.length() - 6))).forEach(n -> Util.rmTree(FileAssociations.lockFolder.resolve(n)));
-    if (existing.isEmpty() && left.isEmpty()){ return; }
-    existing.forEach(name -> eradicate(name, belongsToFamily, halfDone));
-    left.forEach(p -> dropClaim("."+p.substring(p.lastIndexOf('.') + 1), p, belongsToFamily, halfDone));
-    notifyShell.run();
+  static List<Entry> setup(FamilyId f, Objective o, Path ico, Optional<String> previous){
+    var e= "."+o.extension().name();
+    var progId= progId(f, o.extension());
+    var res= new ArrayList<>(List.of(new Entry(classes+progId, pictureValue, HexFormat.of().formatHex(o.picture().toString().getBytes(UTF_8))),
+      new Entry(classes+progId+"\\DefaultIcon", "", ico+",0"),
+      new Entry(classes+progId+"\\shell\\open\\command", "", openCommand(o.program())),
+      new Entry(classes+e, "", progId),
+      new Entry(classes+e+"\\OpenWithProgids", progId, "")));
+    previous.ifPresent(p -> res.add(new Entry(classes+progId, previousValue, p)));
+    return List.copyOf(res);
   }
-  private static List<String> leftovers(List<String> existing, Predicate<String> belongsToFamily){
-    var declared= existing.stream().flatMap(s -> values(fileAssociations(s)).values().stream()).toList();
-    return subkeys(softwareRoot+"\\Classes").stream()
-      .filter(p -> p.lastIndexOf('.') > 0 && belongsToFamily.test(p.substring(0, p.lastIndexOf('.'))) && !declared.contains(p)).toList();
+  public List<String> notAbleToRelease(FamilyId f, Predicate<Extension> released){
+    return chosen(f, released).stream().filter(k -> !deletable(k)).toList();
   }
-  private static Stream<String> choices(String ext){ return Stream.of(userChoiceKey(ext), fileExts+ext+"\\UserChoiceLatest"); }
+  public void release(FamilyId f, Predicate<Extension> released){
+    var gone= progIds(f).stream().filter(p -> released.test(new Extension(p.substring(f.name().length() + 1)))).toList();
+    var chosen= chosen(f, released);
+    var listed= openedWith(f, released);
+    chosen.forEach(WindowsAssociations::deleteKey);
+    listed.forEach(v -> deleteValue(v.key(), v.name()));
+    gone.forEach(WindowsAssociations::dropped);
+    tidyIcons(f);
+    if (!gone.isEmpty() || !chosen.isEmpty() || !listed.isEmpty()){ notifyShell.run(); }
+  }
+  private static void dropped(String progId){
+    var e= progId.substring(progId.indexOf('.'));
+    var extKey= classes+e;
+    var previous= value(classes+progId, previousValue).filter(p -> !subkeys("HKEY_CLASSES_ROOT\\"+p).isEmpty() || !names("HKEY_CLASSES_ROOT\\"+p).isEmpty());
+    if (value(extKey, "").equals(Optional.of(progId))){ previous.ifPresentOrElse(p -> set(new Entry(extKey, "", p)), () -> deleteValue(extKey, "")); }
+    deleteKey(classes+progId);
+    deleteValue(extKey+"\\OpenWithProgids", progId);
+    if (names(extKey+"\\OpenWithProgids").isEmpty()){ deleteKey(extKey+"\\OpenWithProgids"); }
+    if (subkeys(extKey).isEmpty() && names(extKey).isEmpty()){ deleteKey(extKey); }
+    deleteValue(toasts, progId+"_"+e);
+    deleteValue(fileExts+e+"\\OpenWithProgids", progId);
+  }
+  private static List<Item> mine(FamilyId f, Predicate<Extension> released){ return declared(f).stream().filter(i -> released.test(i.objective().extension())).toList(); }
+  private static List<String> chosen(FamilyId f, Predicate<Extension> released){
+    var mine= mine(f, released);
+    var names= Stream.concat(mine.stream().map(Item::progId), mine.stream().map(i -> "Applications\\"+i.objective().program().getFileName())).toList();
+    return subkeys(fileExts.substring(0, fileExts.length() - 1)).stream().flatMap(WindowsAssociations::choices)
+      .filter(k -> value(k.endsWith("Latest") ? k+"\\ProgId" : k, "ProgId").filter(names::contains).isPresent()).toList();
+  }
+  private static List<Entry> openedWith(FamilyId f, Predicate<Extension> released){
+    var exes= mine(f, released).stream().map(i -> i.objective().program().getFileName().toString()).toList();
+    return subkeys(fileExts.substring(0, fileExts.length() - 1)).stream().map(e -> fileExts+e+"\\OpenWithList")
+      .flatMap(k -> values(k).entrySet().stream().filter(v -> exes.contains(v.getValue())).map(v -> new Entry(k, v.getKey(), v.getValue()))).toList();
+  }
+  private static void tidyIcons(FamilyId f){
+    var used= declared(f).stream().map(Item::icon).toList();
+    Util.entries(icons(f)).stream().filter(p -> !used.contains(p)).forEach(p -> Util.ofV(() -> Files.delete(p)));
+    if (Files.isDirectory(icons(f)) && Util.entries(icons(f)).isEmpty()){ Util.ofV(() -> Files.delete(icons(f))); }
+  }
+  private static Stream<String> choices(String ext){ return Stream.of(fileExts+ext+"\\UserChoice", fileExts+ext+"\\UserChoiceLatest"); }
   private static List<String> tree(String key){ return Stream.concat(Stream.of(key), subkeys(key).stream().flatMap(s -> tree(key+"\\"+s).stream())).toList(); }
   private static boolean deletable(String key){
     var result= Arena.ofAuto().allocate(ValueLayout.ADDRESS);
@@ -91,96 +150,9 @@ final class WindowsAssociations{
     if (status == 0){ call("RegCloseKey", result.get(ValueLayout.ADDRESS, 0)); }
     return status != accessDenied;
   }
-  static List<String> existingIdentities(Predicate<String> belongsToFamily){
-    var declared= subkeys(softwareRoot).stream().filter(belongsToFamily).filter(n -> subkeys(softwareRoot+"\\"+n).stream().anyMatch("Capabilities"::equalsIgnoreCase));
-    return Stream.concat(names(registeredApplications).stream(), declared).filter(belongsToFamily).distinct().sorted().toList();
-  }
-  public static String userChoiceKey(String ext){ return fileExts+ext+"\\UserChoice"; }
-  static Map<String,String> holders(List<String> extensions){
-    var res= new LinkedHashMap<String,String>();
-    extensions.forEach(e -> value(fileExts+e+"\\UserChoiceLatest\\ProgId", "ProgId").or(() -> value(userChoiceKey(e), "ProgId")).or(() -> value("HKEY_CLASSES_ROOT\\"+e, "").filter(p -> !p.isEmpty()))
-      .ifPresent(p -> res.put(e, owner(p, e))));
-    return res;
-  }
-  private static String owner(String progId, String ext){
-    var suffix= "."+ext.substring(1);
-    return progId.endsWith(suffix) ? progId.substring(0, progId.length() - suffix.length()) : progId;
-  }
-  private static boolean alreadyMatches(List<String> existing, String identity, String name, Path command, List<Icon> extensions, byte[] programPng){
-    if (extensions.isEmpty()){ return existing.isEmpty(); }
-    if (!existing.equals(List.of(identity))){ return false; }
-    var declared= values(fileAssociations(identity));
-    if (declared.size() != extensions.size()){ return false; }
-    for (var icon : extensions){
-      var progId= progId(identity, icon.extension());
-      var same= progId.equals(declared.get(icon.extension()))
-        && value(classes+icon.extension(), "").equals(Optional.of(progId))
-        && value(classes+progId+"\\DefaultIcon", "").equals(Optional.of(ico(identity, icon.png())+",0")) && Files.isRegularFile(ico(identity, icon.png()))
-        && value(classes+progId+"\\shell\\open\\command", "").equals(Optional.of(openCommand(command)));
-      if (!same){ return false; }
-    }
-    var sameName= value(capabilities(identity), "ApplicationName").equals(Optional.of(name));
-    return sameName && value(capabilities(identity), "ApplicationIcon").equals(Optional.of(ico(identity, programPng)+",0")) && Files.isRegularFile(ico(identity, programPng));
-  }
-  static List<String> declared(String identity){ return List.copyOf(values(fileAssociations(identity)).keySet()); }
-  static Optional<Path> commandOf(String identity){
-    return values(fileAssociations(identity)).values().stream().findFirst()
-      .flatMap(progId -> value(classes+progId+"\\shell\\open\\command", ""))
-      .map(opened::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1)));
-  }
-  private static void eradicate(String identity, Predicate<String> belongsToFamily, Function<String,RuntimeException> halfDone){
-    values(fileAssociations(identity)).forEach((ext,progId) -> dropClaim(ext, progId, belongsToFamily, halfDone));
-    deleteKey(softwareRoot+"\\"+identity, halfDone);
-    deleteValue(registeredApplications, identity, halfDone);
-    Util.rmTree(icons(identity));
-  }
-  private static Path icons(String identity){ return FileAssociations.lockFolder.resolve(identity+"_icons"); }
-  private static Path ico(String identity, byte[] png){ return icons(identity).resolve(Util.hash(png)+".ico"); }
-  private static void dropClaim(String ext, String progId, Predicate<String> belongsToFamily, Function<String,RuntimeException> halfDone){
-    deleteKey(classes+progId, halfDone);
-    var extKey= classes+ext;
-    deleteValue(extKey+"\\OpenWithProgids", progId, halfDone);
-    if (names(extKey+"\\OpenWithProgids").isEmpty()){ deleteKey(extKey+"\\OpenWithProgids", halfDone); }
-    if (value(extKey, "").equals(Optional.of(progId))){
-      value(previousDefaults(owner(progId, ext)), ext).ifPresentOrElse(p -> set(new Entry(extKey, "", p), halfDone), () -> deleteValue(extKey, "", halfDone));
-    }
-    if (subkeys(extKey).isEmpty() && names(extKey).isEmpty()){ deleteKey(extKey, halfDone); }
-    forgetOpenWithHistory(ext, belongsToFamily, halfDone);
-  }
-  private static void forgetOpenWithHistory(String ext, Predicate<String> belongsToFamily, Function<String,RuntimeException> halfDone){
-    if (subkeys(fileExts+ext).isEmpty()){ return; }
-    var listKey= fileExts+ext+"\\OpenWithList";
-    values(listKey).forEach((name,exe) -> {
-      if (!name.equals("MRUList") && belongsToFamily.test(exe)){ deleteValue(listKey, name, halfDone); }
-    });
-    if (names(listKey).isEmpty()){ deleteKey(listKey, halfDone); }
-    var progIdsKey= fileExts+ext+"\\OpenWithProgids";
-    names(progIdsKey).stream().filter(p -> belongsToFamily.test(owner(p, ext))).forEach(p -> deleteValue(progIdsKey, p, halfDone));
-    if (names(progIdsKey).isEmpty()){ deleteKey(progIdsKey, halfDone); }
-  }
-  public static List<Entry> setup(String identity, String name, Path command, List<Icon> extensions, byte[] programPng, Map<String,String> previous){
-    var res= new ArrayList<Entry>();
-    res.add(new Entry(capabilities(identity), "ApplicationName", name));
-    res.add(new Entry(capabilities(identity), "ApplicationIcon", ico(identity, programPng)+",0"));
-    extensions.forEach(icon -> res.addAll(oneKind(identity, command, icon)));
-    previous.forEach((ext, p) -> res.add(new Entry(previousDefaults(identity), ext, p)));
-    res.add(new Entry(registeredApplications, identity, "Software\\"+identity+"\\Capabilities"));
-    return List.copyOf(res);
-  }
-  private static List<Entry> oneKind(String identity, Path command, Icon icon){
-    var ext= icon.extension();
-    var progId= progId(identity, ext);
-    return List.of(new Entry(classes+progId+"\\DefaultIcon", "", ico(identity, icon.png())+",0"),
-      new Entry(classes+progId+"\\shell\\open\\command", "", openCommand(command)),
-      new Entry(classes+ext, "", progId),
-      new Entry(classes+ext+"\\OpenWithProgids", progId, ""),
-      new Entry(fileAssociations(identity), ext, progId));
-  }
-  private static String openCommand(Path command){ return "\""+command+"\" \"%1\""; }
-  private static String capabilities(String identity){ return softwareRoot+"\\"+identity+"\\Capabilities"; }
-  public static String fileAssociations(String identity){ return capabilities(identity)+"\\FileAssociations"; }
-  private static String previousDefaults(String identity){ return softwareRoot+"\\"+identity+"\\PreviousDefaults"; }
-  public static String progId(String identity, String ext){ return identity+"."+ext.substring(1); }
+  private static Path icons(FamilyId f){ return FileAssociations.lockFolder.resolve(f.name()+"_icons"); }
+  private static String openCommand(Path program){ return "\""+program+"\" \"%1\""; }
+  static String progId(FamilyId f, Extension e){ return f.name()+"."+e.name(); }
   private static Optional<String> value(String key, String name){
     var size= Arena.ofAuto().allocate(ValueLayout.JAVA_INT);
     size.set(ValueLayout.JAVA_INT, 0, 1024);
@@ -213,25 +185,14 @@ final class WindowsAssociations{
     call("RegCloseKey", handle);
     return List.copyOf(res);
   }
-  private static void set(Entry e, Function<String,RuntimeException> halfDone){
+  private static void set(Entry e){
     var data= wide(e.data());
-    written(reg("RegSetKeyValueW", e.key(), wide(e.name()), regSz, data, (int)data.byteSize()), "RegSetKeyValueW "+e.key()+" "+e.name(), halfDone);
+    written(reg("RegSetKeyValueW", e.key(), wide(e.name()), regSz, data, (int)data.byteSize()));
   }
-  private static void deleteKey(String key, Function<String,RuntimeException> failed){
-    written(reg("RegDeleteTreeW", key), "RegDeleteTreeW "+key, failed);
-  }
-  private static void deleteValue(String key, String name, Function<String,RuntimeException> failed){
-    written(reg("RegDeleteKeyValueW", key, wide(name)), "RegDeleteKeyValueW "+key+" "+name, failed);
-  }
-  private static void written(int status, String step, Function<String,RuntimeException> failed){
-    if (status!=0 && status!=notFound){ throw failed.apply(step+"\n"+said(status)); }
-  }
-  private static String said(int status){
-    var text= Arena.ofAuto().allocate(2L * nameMax);
-    var length= call("FormatMessageW", formatFromSystem, MemorySegment.NULL, status, 0, text, nameMax, MemorySegment.NULL);
-    assert length > 0;
-    return text.getString(0, UTF_16LE).strip();
-  }
+  private static void setDword(String key, String name){ written(reg("RegSetKeyValueW", key, wide(name), regDword, Arena.ofAuto().allocate(ValueLayout.JAVA_INT), 4)); }
+  private static void deleteKey(String key){ written(reg("RegDeleteTreeW", key)); }
+  private static void deleteValue(String key, String name){ written(reg("RegDeleteKeyValueW", key, wide(name))); }
+  private static void written(int status){ if (status != 0 && status != notFound){ throw new Error("Broken Environment"); } }
   private static MemorySegment wide(String s){ return Arena.ofAuto().allocateFrom(s, UTF_16LE); }
   private static int reg(String function, String key, Object... rest){
     var root= MemorySegment.ofAddress(key.startsWith("HKEY_CLASSES_ROOT\\") ? 0x80000000 : 0x80000001);
