@@ -80,7 +80,7 @@ opened(){
 busy(){
   grep -q '^State:[[:space:]]*[RD]' /proc/$1/task/*/status && return 0
   for fd in /proc/$1/fd/*; do
-    [ "${fd##*/}" -gt 2 ] && [ -f "$fd" ] || continue
+    [ "${fd##*/}" -gt 2 ] && [ -f "$(readlink "$fd")" ] || continue
     case "$(sed -n 's/^flags:[[:space:]]*//p' "/proc/$1/fdinfo/${fd##*/}")" in *[12356]) return 0;; esac
   done
   return 1
