@@ -39,27 +39,26 @@ nl='
 '
 implicit(){ command -v dconf && [ -z "$(dconf read "/$(echo "$1" | tr . /)/$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
-bump(){
-  v=$(gsettings get "$1" thumbnail-limit | sed 's/.* //'); case "$v" in ''|*[!0-9]*) return 0;; esac
-  if implicit "$1" thumbnail-limit; then u=unset; else u=set; fi
-  gsettings set "$1" thumbnail-limit $((v+1)); sleep ${2:-0}; back "$1" thumbnail-limit "$v" $u
-}
-flip(){
-  v=$(gsettings get "$1" "$2"); case "$v" in true) o=false;; false) o=true;; *) return 0;; esac
-  if implicit "$1" "$2"; then u=unset; else u=set; fi
-  gsettings set "$1" "$2" "$o"; sleep ${3:-0}; back "$1" "$2" "$v" $u; flipped="$flipped$nl$1 $2 $v $u"
+person(){
+  while read -r s k; do
+    v=$(gsettings get "$s" "$k"); case "$v" in true|false) ;; *) continue;; esac
+    if implicit "$s" "$k" >/dev/null; then u=unset; else u=set; fi; echo "$s $k $v $u"
+  done <<END
+org.gtk.gtk4.Settings.FileChooser show-hidden
+org.gtk.Settings.FileChooser show-hidden
+org.mate.caja.preferences show-backup-files
+io.elementary.files.preferences show-local-thumbnails
+END
 }
 nudge(){
-  flipped=
-  bump org.gnome.nautilus.preferences; bump org.mate.caja.preferences 2; bump org.nemo.preferences
-  flip org.gtk.gtk4.Settings.FileChooser show-hidden; flip org.gtk.Settings.FileChooser show-hidden
-  flip org.mate.caja.preferences show-backup-files 2
-  flip org.gnome.shell.extensions.ding check-x11wayland; flip io.elementary.files.preferences show-local-thumbnails
+  while read -r s k v u; do
+    if [ "$v" = true ]; then o=false; else o=true; fi
+    gsettings set "$s" "$k" "$o"; case "$s" in org.mate.caja.*) sleep 2;; esac; back "$s" "$k" "$v" $u
+  done < "$saved"
   dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
-  [ -z "$flipped" ] || sleep 1; echo "$flipped" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
@@ -154,10 +153,17 @@ refresh(){
 }
 latest(){ [ "$(cat "$queue")" = "$ticket" ]; }
 queue=$XDG_RUNTIME_DIR/fileassociations.refresh; ticket="$$ $(date +%s%N)"; echo "$ticket" > "$queue"
+saved=$XDG_RUNTIME_DIR/fileassociations.settings
 flock 9
+[ -f "$saved" ] || person > "$saved"
 if latest; then refresh "$1"; else forget "$1"; fi
 flock -u 9
-sleep 6; flock 9; latest && nudge; forget "$1"; flock -u 9
+sleep 6; flock 9
+if latest; then
+  nudge; for p in $(pgrep -u "$me" -x 'nautilus|io.elementary.f'); do settled $p; done
+  while read -r s k v u; do [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done < "$saved"; rm "$saved"
+fi
+forget "$1"; flock -u 9
 if [ -n "$1" ]; then sleep 30; forget "$1"; fi
 """;
   static final List<Integer> sizes= List.of(16, 22, 24, 32, 48, 64, 128, 256);
