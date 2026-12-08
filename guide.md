@@ -167,8 +167,9 @@ Two rules hold for the pictures:
 - A conversion of the same picture gives the same bytes each time.
 - The picture stays where it is, with the same content, while the extension is set.
 
-The library checks whether an Objective holds by making the icon again from the picture and comparing it with the icon that the desk keeps.
-When the picture moved or changed, the Objective does not hold, and the next `setExtensions` makes it hold again, after the question when the Objective is in the list `asked`.
+Only `setExtensions` reads the picture again: it checks whether an Objective holds by making the icon again from the picture and comparing it with the icon that the desk keeps.
+When the picture moved or changed, the Objective does not hold for `setExtensions`, which makes it hold again with the new icon, after the question when the Objective is in the list `asked`.
+`associations`, `releaseExtensions` and `eradicateAll` do not read the picture: for them an Objective that the library set holds while the desk keeps its program and the path of its picture, so they list and release it also after its picture was deleted or replaced.
 The example keeps its picture in the folder of its application.
 
 ## Being started with a file
