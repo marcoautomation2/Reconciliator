@@ -85,9 +85,12 @@ sample(){
   for fd in $(for p in $1 $(pgrep -u "$me" '^gvfsd-'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
 }
 moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } (k in v) && $1 - v[k] > (k == "cpu" ? 12 : 0) { g=1 } END { exit !g }'; }
-ended(){
+settled(){
   old=$(sample $1); quiet=0
   while [ $quiet -lt 3 ]; do sleep 0.5; new=$(sample $1); if moved "$old" "$new"; then quiet=0; else quiet=$((quiet+1)); fi; old=$new; done
+}
+ended(){
+  settled $1
   kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
 }
 started(){
@@ -143,6 +146,7 @@ refresh(){
   fi
   if pgrep -u "$me" -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
   if systemctl --user is-active plasma-plasmashell.service; then
+    for p in $(pgrep -u "$me" -x plasmashell); do settled $p; done
     systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
   else forget "$1"; restarted plasmashell; fi
 }
