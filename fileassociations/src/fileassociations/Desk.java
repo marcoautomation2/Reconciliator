@@ -7,13 +7,11 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 interface Desk{
-  record Kept(Objective objective, byte[] icon){}
   record Obstacles(List<Path> notWritable, List<Extension> blocked){
     boolean none(){ return notWritable.isEmpty() && blocked.isEmpty(); }
   }
-  List<Kept> associations(FamilyId familyId);
+  List<Objective> associations(FamilyId familyId);
   Optional<byte[]> madeIcon(Path picture, FileAssociations fa);
-  List<Objective> stored(FamilyId familyId);
   List<FamilyId> families();
   Obstacles obstacles(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
   void commit(FamilyId familyId, List<Objective> objectives, FileAssociations fa);

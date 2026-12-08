@@ -488,7 +488,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertEquals(before, rig.snapshot());
     Util.ofV(() -> Files.delete(rig.root.resolve("sys/applications/editor.desktop")));
   }
-  @Test void anEntryOfTheLibraryWithDataThatCanNotBeReadIsNotInEffectAndLeavesWithTheReleaseOfAStoredAssociation(){
+  @Test void anEntryOfTheLibraryWithDataThatCanNotBeReadIsNotInEffectAndLeavesWithTheRelease(){
     var o1= rig.objective(one, "editor", 1);
     var o2= rig.objective(two, "viewer", 2);
     var o3= rig.objective(three, "third", 3);
@@ -497,8 +497,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     Util.write(e1, read(e1).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41"));
     var e2= home("applications/"+entry(o2.program()));
     Util.write(e2, joined(Util.content(e2), new byte[]{(byte)0xff}));
-    Util.write(o3.picture(), Rig.png(4, 64));
-    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    assertEquals(List.of(o3), rig.fa(true).associations(familyId));
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), Util.entries(home("applications")).stream().filter(p -> p.getFileName().toString().startsWith("fileassociations_")).toList());
   }

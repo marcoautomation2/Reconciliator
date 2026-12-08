@@ -264,14 +264,17 @@ final class StoriesTest{
     rig.fa(true).eradicateAll(familyId);
     assertEquals(before, rig.snapshot());
   }
-  @Test void aChangedPictureIsAnObjectiveThatDoesNotHold(){
+  @Test void aReplacedPictureKeepsTheObjectiveAndASecondEqualCallAsksNothingAndKeepsTheIcon(){
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(), List.of(o));
     Util.write(o.picture(), Rig.png(2, 64));
-    assertEquals(List.of(), rig.fa(true).associations(familyId));
-    rig.fa(true).setExtensions(familyId, List.of(), List.of(o));
-    assertEquals(List.of(List.of(o), List.of(o)), rig.asked);
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
+    var before= rig.snapshot();
+    var refreshes= refreshes();
+    rig.fa(true).setExtensions(familyId, List.of(), List.of(o));
+    assertEquals(List.of(List.of(o)), rig.asked);
+    assertEquals(before, rig.snapshot());
+    assertEquals(refreshes, refreshes());
   }
   @Test void anSvgPictureTheLambdaCanNotConvertIsNoPicture(){
     var broken= rig.root.resolve("pictures/broken.svg");
@@ -279,18 +282,19 @@ final class StoriesTest{
     assertEquals("NoPicture fassoctest broken.svg can not be turned into an icon", refused(rig.fa(true), List.of(), List.of(new Objective(one, rig.program("editor"), broken))));
     assertEquals(List.of(), rig.asked);
   }
-  @Test void aPictureThatCanNotBeReadAnyMoreIsAnObjectiveThatDoesNotHold(){
+  @Test void aPictureThatCanNotBeReadAnyMoreKeepsTheObjectiveAndASecondCallEndsWithNoPicture(){
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     Util.write(o.picture(), Arrays.copyOf(Rig.png(1, 64), 60));
-    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    assertEquals(List.of(o), rig.fa(true).associations(familyId));
+    assertEquals("NoPicture fassoctest 1.png is a PNG file that can not be read", refused(rig.fa(true), List.of(o), List.of()));
   }
-  @Test void aPictureThePersonCanNotReadIsAnObjectiveThatDoesNotHoldAndNoConversionRuns(){
-    if (Util.isWindows()){ fail("check on Windows: an SVG picture that the person can not read any more; associations must end with no Objective and with no call of the lambdas"); }
+  @Test void aPictureThePersonCanNotReadKeepsTheObjectiveAndNoConversionRuns(){
+    if (Util.isWindows()){ fail("check on Windows: an SVG picture that the person can not read any more; associations must end with the Objective and with no call of the lambdas"); }
     var o= new Objective(one, rig.program("editor"), rig.svg(0x123456));
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     assertTrue(o.picture().toFile().setReadable(false));
-    try{ assertEquals(List.of(), rig.fa(_ -> fail("no question")).associations(familyId)); }
+    try{ assertEquals(List.of(o), rig.fa(_ -> fail("no question")).associations(familyId)); }
     finally{ o.picture().toFile().setReadable(true); }
   }
   @Test void twoThreadsOfOneProgramCallOneAfterTheOther() throws InterruptedException{
@@ -383,7 +387,7 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     Util.ofV(() -> Files.delete(o.picture()));
     rig.fa(true).eradicateAll(familyId);
-    assertEquals(List.of(), FileAssociations.desk.stored(familyId));
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
     assertNotEquals(Optional.of(o.program()), rig.opener(one));
     if (!Rig.isMac()){ assertEquals(before, rig.snapshot()); }
   }
@@ -393,7 +397,7 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(o, o2), List.of());
     Util.write(o.picture(), Rig.png(3, 64));
     rig.fa(true).releaseExtensions(familyId, List.of(one));
-    assertEquals(List.of(o2), FileAssociations.desk.stored(familyId));
+    assertEquals(List.of(o2), rig.fa(true).associations(familyId));
     assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
   @Test void aDeskThatChangesWhileThePersonIsAskedEndsWithNotAbleAndChangesNothing(){

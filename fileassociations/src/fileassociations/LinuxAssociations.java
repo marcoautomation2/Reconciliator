@@ -197,10 +197,10 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     }
   }
   record Plan(Map<Path,byte[]> write, List<Path> delete, List<Extension> blocked){}
-  public List<Kept> associations(FamilyId f){
+  public List<Objective> associations(FamilyId f){
     var globs= globs();
     var items= declared(f);
-    return items.stream().filter(i -> inEffect(f, i, items, globs)).map(i -> new Kept(i.objective(), stored(i.iconName()))).toList();
+    return items.stream().filter(i -> inEffect(f, i, items, globs)).map(Item::objective).toList();
   }
   private static boolean inEffect(FamilyId f, Item i, List<Item> items, List<Glob> globs){
     var o= i.objective();
@@ -211,13 +211,13 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     var built= Util.lines(data("mime/globs2")).contains(weight+":"+i.type()+":*."+o.extension().name());
     var inIndex= indexed(i.type()).contains(name);
     var chosen= choices().stream().allMatch(c -> keeps(c, i.type(), name));
-    return wins && built && inIndex && chosen && written(f, o.program(), items);
+    var drawn= sizes.stream().allMatch(s -> Files.isRegularFile(iconFile(s, i.iconName())));
+    return wins && built && inIndex && chosen && drawn && written(f, o.program(), items);
   }
   private static boolean written(FamilyId f, Path program, List<Item> items){
     return Arrays.equals(Util.content(entryFile(f, program)), Util.utf8(entry(f, program, items))) && Arrays.equals(Util.content(launcher(f, program)), launcherText(program));
   }
   private static boolean keeps(Choice c, String type, String entry){ return !c.key().equals(Util.lower(type)) || c.names() && c.values().equals(List.of(entry)); }
-  private static byte[] stored(String iconName){ return joined(sizes.stream().map(s -> Util.content(iconFile(s, iconName))).toList()); }
   public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return pngs(picture, fa).map(LinuxAssociations::joined); }
   private static byte[] joined(List<byte[]> parts){
     var out= new ByteArrayOutputStream();
@@ -404,7 +404,6 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
 %s</mime-info>
 """.formatted(Util.join(items.stream().map(i -> i.line()+"\n"), "", "", ""));
   }
-  public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
   private static List<Item> declared(FamilyId f){
     var types= declaredTypes(f);
     var res= new LinkedHashMap<Extension,Item>();
