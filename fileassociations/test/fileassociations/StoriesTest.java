@@ -460,7 +460,7 @@ final class StoriesTest{
     var before= rig.snapshot();
     assertEquals("NoPicture fassoctest 1.png is not a file", refused(rig.fa(_ -> deleted(o.picture())), List.of(), List.of(o)));
     assertEquals(before, rig.snapshot());
-    if (Util.isWindows()){ return; }
+    if (Util.isWindows()){ fail("check on Windows: which file Windows does not start as a program, made so while the person is asked; setExtensions must end with NoProgram and the desk must not change"); }
     var o2= rig.objective(one, "editor", 1);
     assertEquals("NoProgram fassoctest "+o2.program(), refused(rig.fa(_ -> o2.program().toFile().setExecutable(false)), List.of(), List.of(o2)));
     assertEquals(before, rig.snapshot());
@@ -485,6 +485,36 @@ final class StoriesTest{
     rig.fa(true).setExtensions(otherFamilyId, List.of(o), List.of());
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     assertEquals(List.of(o), rig.fa(true).associations(otherFamilyId));
+    assertEquals(List.of(o), rig.fa(true).associations(familyId));
+  }
+  @Test void anExtensionInUppercaseOnWindowsAndMacOs(){
+    if (Util.isWindows()){ fail("check on Windows: after a set of fassocone, a double click on a file whose name ends with .FASSOCONE starts the program, and the screen shows its icon"); }
+    if (Rig.isMac()){ fail("check on macOS: after a set of fassocone, a double click on a file whose name ends with .FASSOCONE starts the program, and the screen shows its icon"); }
+  }
+  @Test void aReplacedPictureThenEradicateAllRemovesTheAssociation(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    Util.write(o.picture(), Rig.png(3, 64));
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    assertNotEquals(Optional.of(o.program()), FileAssociations.desk.opener(one));
+  }
+  @Test void aDeletedPictureThenReleaseExtensionsRemovesTheAssociation(){
+    var o= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "editor", 2);
+    rig.fa(true).setExtensions(familyId, List.of(o, o2), List.of());
+    Util.ofV(() -> Files.delete(o.picture()));
+    rig.fa(true).releaseExtensions(familyId, List.of(one));
+    assertEquals(List.of(o2), rig.fa(true).associations(familyId));
+    assertNotEquals(Optional.of(o.program()), FileAssociations.desk.opener(one));
+  }
+  @Test void aRefusedQuestionAfterThePictureWasReplacedChangesNothing(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(), List.of(o));
+    Util.write(o.picture(), Rig.png(3, 64));
+    var before= rig.snapshot();
+    assertEquals("Refused fassoctest [fassocone]", refused(rig.fa(false), List.of(), List.of(o)));
+    assertEquals(before, rig.snapshot());
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
   }
 }
