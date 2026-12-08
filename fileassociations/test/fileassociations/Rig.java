@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -176,6 +177,19 @@ final class Rig implements AutoCloseable{
       body.run();
     }
     finally{ p.toFile().setWritable(true); }
+  }
+  Optional<Path> opener(Extension e){
+    if (Util.isWindows()){ return WindowsAssociations.choice("."+e.name()).flatMap(p -> WindowsAssociations.runs("HKEY_CLASSES_ROOT\\"+p)); }
+    if (Rig.isMac()){ return holder(e.name()).flatMap(b -> b.startsWith(MacAssociations.own()) ? MacAssociations.programIn(MacAssociations.objectives(b)) : Optional.of(b)); }
+    var type= LinuxAssociations.allGlobs().stream().filter(g -> g.matches(e)).max(Comparator.comparingInt(LinuxAssociations.Glob::weight)).map(LinuxAssociations.Glob::type);
+    return type.flatMap(Rig::defaultEntry).flatMap(p -> LinuxAssociations.marked(p) ? LinuxAssociations.programOf(Util.lines(p)) : LinuxAssociations.runs(p));
+  }
+  private static Optional<Path> defaultEntry(String type){
+    var lines= LinuxAssociations.choices().stream().filter(c -> c.key().equals(type)).toList();
+    var removed= lines.stream().filter(c -> c.section().equals("[Removed Associations]")).flatMap(c -> c.values().stream()).toList();
+    var named= Stream.of("[Default Applications]", "[Added Associations]").flatMap(s -> lines.stream().filter(c -> c.section().equals(s))).flatMap(c -> c.values().stream());
+    var found= LinuxAssociations.openers(type).stream().map(p -> p.getFileName().toString()).filter(n -> !removed.contains(n));
+    return Stream.concat(named, found).flatMap(n -> LinuxAssociations.appDirs().stream().map(d -> d.resolve(n)).filter(Files::isRegularFile).limit(1)).findFirst();
   }
   Path entry(FamilyId f, Path program){ return root.resolve("home/applications/fileassociations_"+f.name()+"_"+Util.hash(Util.bytes(program))+".desktop"); }
   Objective objective(Extension e, String program, int rgb){ return new Objective(e, program(program), picture(rgb)); }

@@ -48,7 +48,7 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 - An `Objective` is one wish made of an `Extension`, the path of a program and the path of a picture: for the files with the extension, a double click starts the program, and the screen shows an icon made from the picture. Both paths are absolute. On Linux a path can hold bytes that are not valid Unicode text; on Windows and macOS such paths are to be checked.
 
 An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows its icon for that file.
-The desk 'keeps' an Objective of a `FamilyId` when the desk has the program and the path of the picture of that Objective in effect for its extension, as the library set them under that `FamilyId`; the desk keeps an Objective also after its picture was deleted or replaced.
+The desk 'keeps' an Objective of a `FamilyId` from the `setExtensions` that set it under that `FamilyId` until a release removes it: also after its program was deleted or is not executable any more, after its picture was deleted or replaced, and while another program wins the double click.
 The 'programs of a `FamilyId`' are the programs of the Objectives that the desk keeps for that `FamilyId`.
 To 'set' an extension is to make an Objective for that extension hold.
 To 'release' an extension is to make the desk keep no Objective for that extension and a program of the `FamilyId`, and to delete the choices for that extension that name one of those programs.
@@ -172,7 +172,7 @@ Two rules hold for the pictures:
 
 Only `setExtensions` reads the picture again: it checks whether an Objective holds by making the icon again from the picture and comparing it with the icon that the desk keeps.
 When the picture moved or changed, the Objective does not hold for `setExtensions`, which makes it hold again with the new icon, after the question when the Objective is in the list `asked`.
-`associations`, `releaseExtensions` and `eradicateAll` do not read the picture: they work with the Objectives that the desk keeps, also after a picture was deleted or replaced.
+`associations`, `releaseExtensions` and `eradicateAll` read neither the picture nor the program: they work with the Objectives that the desk keeps.
 The example keeps its picture in the folder of its application.
 
 ## Being started with a file
@@ -219,7 +219,7 @@ On Linux a double click starts the program that opened those files before any `F
 On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead.
 On macOS this is to be checked.
 `eradicateAll` ends with no change when the desk keeps no Objective for the `FamilyId`.
-`releaseExtensions` ends with no change when no double click on a file with an extension of the list starts a program of the `FamilyId`.
+`releaseExtensions` ends with no change when the desk keeps, under any `FamilyId`, no Objective for an extension of the list and a program of the `FamilyId`.
 The two calls end with NotAble, with no change, in these cases:
 
 - a file or folder that they must change can not be written;

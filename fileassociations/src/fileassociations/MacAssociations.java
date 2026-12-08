@@ -44,8 +44,9 @@ final class MacAssociations implements Desk{
     return Util.content(b.resolve("Contents/Resources").resolve(items(b).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconName()));
   }
   public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return Images.icns(fa, picture); }
-  public Optional<Path> opener(Extension e){ return holder.apply(e.name()).flatMap(b -> b.startsWith(own()) ? programIn(objectives(b)) : Optional.of(b)); }
-  private static Path own(){ return Path.of(System.getProperty("user.home"), "Library", "Application Support", library); }
+  public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
+  public List<FamilyId> families(){ return bundles().stream().map(MacAssociations::familyOf).distinct().toList(); }
+  static Path own(){ return Path.of(System.getProperty("user.home"), "Library", "Application Support", library); }
   private static List<Path> bundles(){ return Util.entries(own()).stream().filter(p -> familyIn(p).isPresent() && Files.exists(objectivesFile(p))).toList(); }
   private static Optional<FamilyId> familyIn(Path bundle){
     var m= bundleName.matcher(bundle.getFileName().toString());
@@ -54,11 +55,11 @@ final class MacAssociations implements Desk{
   private static List<Path> bundles(FamilyId f){ return bundles().stream().filter(b -> familyOf(b).equals(f)).toList(); }
   private static FamilyId familyOf(Path bundle){ return familyIn(bundle).orElseThrow(); }
   private static Path objectivesFile(Path bundle){ return bundle.resolve("Contents/Resources/objectives.txt"); }
-  private static List<String> objectives(Path bundle){ return Util.lines(objectivesFile(bundle)); }
+  static List<String> objectives(Path bundle){ return Util.lines(objectivesFile(bundle)); }
   private static Path bundle(FamilyId f, Path program){ return own().resolve(library+"_"+f.name()+"_"+Util.hash(Util.bytes(program))+".app"); }
   private static String identifier(Path bundle){ return library+"."+familyOf(bundle).name()+"."+bundle.getFileName().toString().replaceFirst("[.]app$", "").replaceFirst(".*_", ""); }
   private static String identifiers(FamilyId f){ return library+"."+f.name()+"."; }
-  private static Optional<Path> programIn(List<String> lines){ return lines.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().flatMap(m -> Util.unhex(m.group(1))); }
+  static Optional<Path> programIn(List<String> lines){ return lines.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().flatMap(m -> Util.unhex(m.group(1))); }
   private static List<Item> items(Path bundle){
     var lines= objectives(bundle);
     return programIn(lines).map(p -> lines.stream().map(itemLine::matcher).filter(Matcher::matches).flatMap(m -> item(p, m).stream()).toList()).orElse(List.of());

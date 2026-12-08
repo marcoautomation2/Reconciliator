@@ -13,7 +13,8 @@ interface Desk{
   List<Objective> associations(FamilyId familyId);
   byte[] icon(FamilyId familyId, Objective objective);
   Optional<byte[]> madeIcon(Path picture, FileAssociations fa);
-  Optional<Path> opener(Extension extension);
+  List<Objective> stored(FamilyId familyId);
+  List<FamilyId> families();
   Obstacles obstacles(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
   Obstacles commit(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
   Obstacles release(FamilyId familyId, Predicate<Extension> gone, Set<Path> programs);

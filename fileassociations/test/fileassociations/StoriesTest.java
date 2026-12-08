@@ -251,8 +251,8 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(List.of(o2), rig.fa(true).associations(familyId));
-    assertNotEquals(Optional.of(o1.program()), FileAssociations.desk.opener(one));
-    assertEquals(Optional.of(o2.program()), FileAssociations.desk.opener(two));
+    assertNotEquals(Optional.of(o1.program()), rig.opener(one));
+    assertEquals(Optional.of(o2.program()), rig.opener(two));
   }
   @Test void twoProgramsOfOneFamilyIdLeaveWithEradicateAll(){
     if (Rig.isMac()){ fail("check on macOS: the Story of twoProgramsOfOneFamilyIdLeaveWithEradicateAll is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
@@ -385,7 +385,7 @@ final class StoriesTest{
     Util.ofV(() -> Files.delete(o.picture()));
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), rig.fa(true).associations(familyId));
-    assertNotEquals(Optional.of(o.program()), FileAssociations.desk.opener(one));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
     if (!Rig.isMac()){ assertEquals(before, rig.snapshot()); }
   }
   @Test void aReplacedPictureThenReleaseExtensionsRemovesTheAssociation(){
@@ -395,7 +395,7 @@ final class StoriesTest{
     Util.write(o.picture(), Rig.png(3, 64));
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(List.of(o2), rig.fa(true).associations(familyId));
-    assertNotEquals(Optional.of(o.program()), FileAssociations.desk.opener(one));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
   @Test void aDeskThatChangesWhileThePersonIsAskedEndsWithNotAbleAndChangesNothing(){
     if (Util.isWindows()){ fail("check on Windows: deny the writing of the key .fassocone while the person is asked; setExtensions must end with NotAble and the desk must not change"); }
@@ -444,7 +444,7 @@ final class StoriesTest{
     assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", ""), rig.started.getFirst());
     assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());
   }
-  @Test void aProgramThatIsNotAnExecutableFileIsNoProgramAndEndsTheObjective(){
+  @Test void aProgramThatIsNotAnExecutableFileIsNoProgramAndItsAssociationLeavesWithEradicateAll(){
     if (Util.isWindows()){ fail("check on Windows: which file Windows does not start as a program; then write here a NoProgram for that file"); }
     var plain= tmp.resolve("programs/plain");
     Util.write(plain, "#!/bin/sh\n");
@@ -452,6 +452,8 @@ final class StoriesTest{
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     assertTrue(o.program().toFile().setExecutable(false));
+    assertEquals(List.of(o), rig.fa(true).associations(familyId));
+    rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), rig.fa(true).associations(familyId));
     assertTrue(o.program().toFile().setExecutable(true));
   }
@@ -497,7 +499,7 @@ final class StoriesTest{
     Util.write(o.picture(), Rig.png(3, 64));
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), rig.fa(true).associations(familyId));
-    assertNotEquals(Optional.of(o.program()), FileAssociations.desk.opener(one));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
   @Test void aDeletedPictureThenReleaseExtensionsRemovesTheAssociation(){
     var o= rig.objective(one, "editor", 1);
@@ -506,7 +508,7 @@ final class StoriesTest{
     Util.ofV(() -> Files.delete(o.picture()));
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(List.of(o2), rig.fa(true).associations(familyId));
-    assertNotEquals(Optional.of(o.program()), FileAssociations.desk.opener(one));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
   @Test void aRefusedQuestionAfterThePictureWasReplacedChangesNothing(){
     var o= rig.objective(one, "editor", 1);
@@ -516,5 +518,35 @@ final class StoriesTest{
     assertEquals("Refused fassoctest [fassocone]", refused(rig.fa(false), List.of(), List.of(o)));
     assertEquals(before, rig.snapshot());
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
+  }
+  @Test void aDeletedProgramThenEradicateAllRemovesTheAssociation(){
+    var before= rig.snapshot();
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    Util.ofV(() -> Files.delete(o.program()));
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    if (!Rig.isMac()){ assertEquals(before, rig.snapshot()); }
+  }
+  @Test void aProgramThatWinsTheExtensionThenEradicateAllAndItsUninstallLeaveNoStartOfTheProgram(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    var winner= rig.root.resolve("sys/applications/winner.desktop");
+    if (Util.isWindows()){ rig.opened(one, "otherProgram"); }
+    if (Rig.isMac()){ rig.holders.put(one.name(), Path.of("/Applications/Winner.app")); }
+    if (Util.isLinux()){
+      Util.write(rig.root.resolve("sys/mime/globs2"), "90:text/x-winner:*.fassocone\n50:text/x-fassocone:*.fassocone\n");
+      Util.write(winner, "[Desktop Entry]\nType=Application\nName=winner\nExec=winner %f\nMimeType=text/x-winner;\n");
+    }
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
+    rig.fa(true).eradicateAll(familyId);
+    if (Util.isWindows()){ Rig.reg("delete", Rig.hkcu+"Classes\\.fassocone", "/f"); }
+    if (Rig.isMac()){ rig.holders.remove(one.name()); }
+    if (Util.isLinux()){
+      Util.write(rig.root.resolve("sys/mime/globs2"), "50:text/x-fassocone:*.fassocone\n50:text/plain:*.txt\n");
+      Util.ofV(() -> Files.delete(winner));
+    }
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
 }

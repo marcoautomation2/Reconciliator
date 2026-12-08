@@ -50,7 +50,7 @@ final class WindowsAssociations implements Desk{
     var chosen= choice(dotted(i.objective().extension())).filter(p -> libraryName(p) && marked(p)).flatMap(WindowsAssociations::item).map(Item::objective);
     return chosen.equals(Optional.of(i.objective())) && command;
   }
-  private static Optional<String> choice(String ext){ return userChoices(ext).flatMap(k -> progIdIn(k).stream()).findFirst().or(() -> value("HKEY_CLASSES_ROOT\\"+ext, "")); }
+  static Optional<String> choice(String ext){ return userChoices(ext).flatMap(k -> progIdIn(k).stream()).findFirst().or(() -> value("HKEY_CLASSES_ROOT\\"+ext, "")); }
   private static Optional<String> progIdIn(String userChoice){ return value(userChoice.endsWith("Latest") ? userChoice+"\\ProgId" : userChoice, "ProgId"); }
   private static List<Item> declared(FamilyId f){ return progIds(f).stream().map(WindowsAssociations::item).flatMap(Optional::stream).toList(); }
   private static Optional<Item> item(String progId){
@@ -71,8 +71,9 @@ final class WindowsAssociations implements Desk{
   private static Extension extensionOf(String progId){ return Extension.read(progId.substring(progId.indexOf('.') + 1)).orElseThrow(); }
   private static Extension extensionAt(String key){ return Extension.read(key.substring(fileExts.length() + 1, key.indexOf('\\', fileExts.length()))).orElseThrow(); }
   public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return Images.ico(fa, picture); }
-  public Optional<Path> opener(Extension e){ return choice(dotted(e)).flatMap(p -> runs("HKEY_CLASSES_ROOT\\"+p)); }
-  private static Optional<Path> runs(String key){ return value(key+"\\shell\\open\\command", "").map(command::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1) != null ? m.group(1) : m.group(2))); }
+  public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
+  public List<FamilyId> families(){ return libraryProgIds().stream().map(k -> FamilyId.read(Util.lower(k.substring(0, k.indexOf('.'))))).flatMap(Optional::stream).distinct().toList(); }
+  static Optional<Path> runs(String key){ return value(key+"\\shell\\open\\command", "").map(command::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1) != null ? m.group(1) : m.group(2))); }
   public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var blocked= objectives.stream().map(Objective::extension).filter(e -> !ableToChange(f, e)).toList();
     return new Obstacles(ownNotWritable(), blocked);

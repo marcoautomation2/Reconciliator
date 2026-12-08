@@ -80,17 +80,16 @@ public record FileAssociations(
   }
   public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
     distinct(extensions);
-    locked(() -> released(familyId, extensions::contains, programs -> clicked(extensions, programs)));
+    locked(() -> released(familyId, extensions::contains));
   }
-  private static boolean clicked(List<Extension> extensions, Set<Path> programs){ return extensions.stream().map(desk::opener).flatMap(Optional::stream).anyMatch(programs::contains); }
-  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true, _ -> true)); }
-  private Set<Path> released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> clicked){
-    var kept= associations(familyId);
-    var programs= kept.stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
-    if (!programs.isEmpty() && clicked.test(programs)){ able(familyId, kept.stream().filter(o -> gone.test(o.extension())).toList(), desk.release(familyId, gone, programs)); }
-    return programs;
+  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true)); }
+  private List<Objective> released(FamilyId familyId, Predicate<Extension> gone){
+    var programs= desk.stored(familyId).stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
+    var leaving= desk.families().stream().flatMap(g -> desk.stored(g).stream()).filter(o -> gone.test(o.extension()) && programs.contains(o.program())).distinct().sorted(Comparator.comparing(Objective::extension)).toList();
+    if (!leaving.isEmpty()){ able(familyId, leaving, desk.release(familyId, gone, programs)); }
+    return leaving;
   }
-  public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(o -> runnable(o.program())).sorted(Comparator.comparing(Objective::extension)).toList(); }
+  public List<Objective> associations(FamilyId familyId){ return desk.stored(familyId).stream().sorted(Comparator.comparing(Objective::extension)).toList(); }
   private static void distinct(List<Extension> extensions){
     var twice= extensions.stream().filter(e -> extensions.indexOf(e) != extensions.lastIndexOf(e)).findFirst();
     twice.ifPresent(e -> { throw new IllegalArgumentException("The extension \""+e.name()+"\" is twice in the Objectives or the Extensions of one call: a call names each extension at most once."); });
