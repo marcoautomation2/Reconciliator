@@ -121,7 +121,7 @@ forget(){
 }
 flock 9
 nudge
-reopened thunar; reopened nemo; restarted nemo-desktop; reopened cosmic-files
+reopened thunar; reopened nemo; restarted nemo-desktop; pkill -u "$me" -x cosmic-files-ap; reopened cosmic-files
 if pgrep -u "$me" -x xfdesktop; then
   case "$(xfdesktop --version | head -n 1)" in
     *" 4.1"[0-8].*) restarted xfdesktop;;
