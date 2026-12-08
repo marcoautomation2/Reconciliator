@@ -15,7 +15,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
@@ -41,7 +40,6 @@ final class Util{
   }
   private static final String os= lower(System.getProperty("os.name"));
   static boolean isWindows(){ return os.contains("win"); }
-  static boolean isMac(){ return os.contains("mac"); }
   static boolean isLinux(){ return os.contains("linux"); }
   static String lower(String s){ return s.toLowerCase(Locale.ROOT); }
   static String hash(byte[] bytes){
@@ -130,17 +128,15 @@ final class Util{
   @SuppressWarnings("restricted")
   static SymbolLookup library(String name){ return SymbolLookup.libraryLookup(name, Arena.global()); }
   private static final class OwnScope{
-    static final List<String> prefix= isLinux() && Files.isDirectory(Path.of("/run/systemd/system")) ? of() : List.of();
-    private static List<String> of(){
+    static final List<String> prefix= isLinux() && Files.isDirectory(Path.of("/run/systemd/system")) ? command() : List.of();
+    private static List<String> command(){
       var version= new String(Util.of(() -> new ProcessBuilder("systemd-run", "--version").start().getInputStream().readAllBytes()), StandardCharsets.UTF_8);
       var literal= Integer.parseInt(version.split("[^0-9]+")[1]) < 254 ? List.of("--") : List.of("--expand-environment=no", "--");
       return Util.<String>push(List.of("systemd-run", "--user", "--scope", "--quiet", "--collect"), literal);
     }
   }
   static ProcessBuilder processBuilder(List<String> cmd){
-    var pb= new ProcessBuilder(new ArrayList<>(Util.<String>push(OwnScope.prefix, cmd)));
-    pb.environment().keySet().removeIf(k -> k.startsWith("_JPACKAGE_"));
-    return pb;
+    return new ProcessBuilder(Util.<String>push(OwnScope.prefix, cmd));
   }
   static void req(List<String> cmd){
     Process p;

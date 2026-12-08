@@ -12,7 +12,7 @@ interface Desk{
     boolean none(){ return notWritable.isEmpty() && blocked.isEmpty(); }
   }
   List<Kept> associations(FamilyId familyId);
-  Optional<byte[]> icon(Path picture, FileAssociations fa);
+  Optional<byte[]> madeIcon(Path picture, FileAssociations fa);
   Optional<Path> opener(Extension extension);
   Obstacles obstacles(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
   void commit(FamilyId familyId, List<Objective> objectives, FileAssociations fa);

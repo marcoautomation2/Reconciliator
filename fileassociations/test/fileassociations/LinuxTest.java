@@ -229,7 +229,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals("[Added Associations]\ntext/plain=other.desktop;\n", read(config));
   }
-  @Test void releasingRemovesTheEntriesThePersonMadeByHandForAProgramOfTheFamilyId(){
+  @Test void releasingRemovesTheTypesFromTheEntriesThePersonMadeByHandAndKeepsTheEntries(){
     var o1= rig.objective(one, "my editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o1, rig.objective(two, "my editor", 2)), List.of());
     var exec= "Exec=\""+o1.program()+"\" %f\n";
@@ -242,12 +242,12 @@ X-FileAssociations-Picture-fassoctwo=%s
     var config= rig.root.resolve("config/mimeapps.list");
     Util.write(config, "[Default Applications]\ntext/x-fassocone=userapp-editor-D4E5F6.desktop\ntext/plain=userapp-editor-A1B2C3.desktop\n");
     rig.fa(true).releaseExtensions(familyId, List.of(one));
-    assertFalse(Files.exists(only));
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=\nNoDisplay=true\n", read(only));
     assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain;\nNoDisplay=true\n", read(both));
     assertTrue(Files.exists(other));
     assertEquals("[Default Applications]\ntext/plain=userapp-editor-A1B2C3.desktop\n", read(config));
     rig.fa(true).eradicateAll(familyId);
-    assertFalse(Files.exists(both));
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=\nNoDisplay=true\n", read(both));
     assertTrue(Files.exists(other));
     assertEquals("[Default Applications]\n", read(config));
   }
@@ -258,7 +258,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     Util.write(hand, "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=text/plain;\n");
     var refreshes= rig.started.size();
     rig.fa(true).releaseExtensions(familyId, List.of(new Extension("txt")));
-    assertFalse(Files.exists(hand));
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=\n", read(hand));
     assertEquals(refreshes + 1, rig.started.size());
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
   }
@@ -271,7 +271,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertEquals("NotAble fassoctest [fassocone] [] [fassocone]", refused(() -> rig.fa(true).releaseExtensions(familyId, List.of(one))));
     assertEquals(before, rig.snapshot());
     rig.fa(true).releaseExtensions(familyId, List.of(one, two));
-    assertFalse(Files.exists(home("applications/userapp-editor-A1B2C3.desktop")));
+    Err.strCmp("[###]MimeType=\n", read(home("applications/userapp-editor-A1B2C3.desktop")));
   }
   @Test void theTypesOfTheLibraryDoNotCollideWithTypesOfTheDesk(){
     var ms= new FamilyId("ms");
@@ -472,7 +472,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     var hand= home("applications/userapp-editor-A1B2C3.desktop");
     Util.write(hand, "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=text/x-pair;\n");
     rig.fa(true).releaseExtensions(familyId, List.of(one));
-    assertFalse(Files.exists(hand));
+    Err.strCmp("[###]MimeType=\n", read(hand));
   }
   @Test void aReleaseWhereTheDeskWouldPickAnEntryOfTheSystemForAProgramOfTheFamilyIdIsNotAble(){
     var o= rig.objective(one, "editor", 1);

@@ -124,7 +124,7 @@ final class StoriesTest{
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     if (Util.isWindows()){ Err.strCmp("[###]\""+o.program()+"\" \"%1\"[###]", Rig.reg("query", Rig.hkcu+"Classes\\fassoctest.fassocone\\shell\\open\\command", "/ve")); return; }
-    if (Util.isMac()){
+    if (Rig.isMac()){
       var bundle= rig.registered.getLast();
       assertEquals("#!/bin/sh\nexec '"+o.program()+"' OpenedByDesk\n", Util.of(() -> Files.readString(bundle.resolve("Contents/MacOS/fassoctest"))));
       return;
@@ -140,7 +140,7 @@ final class StoriesTest{
   }
   @Test void aProgramAndAPictureWhosePathsAreNotUnicode(){
     if (Util.isWindows()){ fail("check on Windows: a program and a picture whose file names are not valid UTF-16; setExtensions, a double click, the icon, releaseExtensions and eradicateAll"); }
-    if (Util.isMac()){ fail("check on macOS: whether a file system of macOS keeps a file name that is not valid UTF-8; if it does, setExtensions, a double click, the icon, releaseExtensions and eradicateAll"); }
+    if (Rig.isMac()){ fail("check on macOS: whether a file system of macOS keeps a file name that is not valid UTF-8; if it does, setExtensions, a double click, the icon, releaseExtensions and eradicateAll"); }
     var before= rig.snapshot();
     var program= rig.executable(rig.raw("programs/ed%FFitor"));
     var picture= rig.raw("pictures/p%FE.png");
@@ -156,14 +156,14 @@ final class StoriesTest{
     assertEquals(before, rig.snapshot());
   }
   @Test void setThenReleaseGivesBackTheDesk(){
-    if (Util.isMac()){ fail("check on macOS: the Story of setThenReleaseGivesBackTheDesk is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of setThenReleaseGivesBackTheDesk is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
     var before= rig.snapshot();
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(before, rig.snapshot());
   }
   @Test void setThenEradicateAllGivesBackTheDesk(){
-    if (Util.isMac()){ fail("check on macOS: the Story of setThenEradicateAllGivesBackTheDesk is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of setThenEradicateAllGivesBackTheDesk is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
     var before= rig.snapshot();
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1), rig.objective(two, "viewer", 2)), List.of());
     assertEquals(2, rig.fa(true).associations(familyId).size());
@@ -193,7 +193,7 @@ final class StoriesTest{
   }
   @Test void anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease(){
     if (Util.isWindows()){ fail("check on Windows: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure; check it on Windows, then write here what this test checks"); }
-    if (Util.isMac()){ fail("check on macOS: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure; check it on a Mac, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure; check it on a Mac, then write here what this test checks"); }
     rig.opened(one, "otherProgram");
     var before= rig.snapshot();
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
@@ -202,7 +202,7 @@ final class StoriesTest{
   }
   @Test void aSecondFamilyIdForTheSameExtensionEndsTheFirst(){
     if (Util.isWindows()){ fail("check on Windows: the Story of two FamilyIds for the same extension is //unsure; check it on Windows, then write here what this test checks"); }
-    if (Util.isMac()){ fail("check on macOS: the Story of two FamilyIds for the same extension is //unsure; check it on a Mac, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of two FamilyIds for the same extension is //unsure; check it on a Mac, then write here what this test checks"); }
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     var other= rig.objective(one, "viewer", 2);
@@ -243,7 +243,7 @@ final class StoriesTest{
     assertEquals(List.of(kept), rig.fa(true).associations(otherFamilyId));
   }
   @Test void releasingOneOfTwoExtensionsOfOneProgramKeepsTheOther(){
-    if (Util.isMac()){ fail("check on macOS: the Story of releasingOneOfTwoExtensionsOfOneProgramKeepsTheOther is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of releasingOneOfTwoExtensionsOfOneProgramKeepsTheOther is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
     var o1= rig.objective(one, "editor", 1);
     var o2= rig.objective(two, "editor", 2);
     rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
@@ -251,7 +251,7 @@ final class StoriesTest{
     assertEquals(List.of(o2), rig.fa(true).associations(familyId));
   }
   @Test void twoProgramsOfOneFamilyIdLeaveWithEradicateAll(){
-    if (Util.isMac()){ fail("check on macOS: the Story of twoProgramsOfOneFamilyIdLeaveWithEradicateAll is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of twoProgramsOfOneFamilyIdLeaveWithEradicateAll is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
     var before= rig.snapshot();
     var o1= rig.objective(one, "editor", 1);
     var o2= rig.objective(two, "viewer", 2);
@@ -314,7 +314,7 @@ final class StoriesTest{
     assertEquals(List.of(), rig.fa(true).associations(familyId));
   }
   @Test void aDeletedBundleOnMacOsIsMadeAgainWithNoQuestion(){
-    if (!Util.isMac()){ return; }
+    if (!Rig.isMac()){ return; }
     fail("check on macOS: the Story of the person deleting the bundle is //unsure; delete the bundle, then associations must not hold the Objective, and setExtensions must make the bundle again with no question");
   }
   @Test void theFirstOpeningOfAFileOnWindowsAsksNothing(){
@@ -329,7 +329,7 @@ final class StoriesTest{
     if (Util.isWindows()){ fail("check on Windows: deny the deletion of the key UserChoice of .fassocone that names the ProgId fassoctest.fassocone; releaseExtensions must end with NotAble with the blocked extension fassocone, and the desk must not change"); }
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
-    var locked= Util.isMac() ? Rig.macOwn() : rig.root.resolve("etc/mimeapps.list");
+    var locked= Rig.isMac() ? Rig.macOwn() : rig.root.resolve("etc/mimeapps.list");
     if (Util.isLinux()){ Util.write(locked, "[Added Associations]\ntext/x-fassocone="+rig.entry(familyId, o.program()).getFileName()+";\n"); }
     var before= rig.snapshot();
     assertTrue(locked.toFile().setWritable(false));
@@ -348,7 +348,7 @@ final class StoriesTest{
       Util.write(p, "x");
       return p;
     }
-    var p= Util.isMac() ? Rig.macOwn() : rig.root.resolve("home/applications");
+    var p= Rig.isMac() ? Rig.macOwn() : rig.root.resolve("home/applications");
     Util.ofV(() -> Files.createDirectories(p));
     return p;
   }
@@ -404,7 +404,7 @@ final class StoriesTest{
   @Test void aFileWithANameOfTheLibraryButWithoutItsMarkIsNotAbleAndIsNeverTouched(){
     var o= rig.objective(one, "editor", 1);
     if (Util.isWindows()){ rig.importReg(Rig.regKey(Rig.hkcu+"Classes\\fassoctest.fassocone", "", "foreign")); }
-    if (Util.isMac()){ Util.write(Rig.macOwn().resolve("fileassociations_fassoctest_"+Util.hash(Util.bytes(o.program()))+".app/Contents/Info.plist"), "foreign"); }
+    if (Rig.isMac()){ Util.write(Rig.macOwn().resolve("fileassociations_fassoctest_"+Util.hash(Util.bytes(o.program()))+".app/Contents/Info.plist"), "foreign"); }
     if (Util.isLinux()){ Util.write(rig.root.resolve("home/mime/packages/fileassociations_fassoctest.xml"), "<mime-info><mime-type type=\"text/x-foreign\"/></mime-info>\n"); }
     var before= rig.snapshot();
     assertEquals("NotAble fassoctest [fassocone] [] [fassocone]", refused(rig.fa(true), List.of(), List.of(o)));
@@ -417,7 +417,7 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     if (Util.isWindows()){ assertEquals(List.of("SHChangeNotify", "SHChangeNotify"), rig.shellNotified); return; }
-    if (Util.isMac()){ assertEquals(2, rig.registered.size()); return; }
+    if (Rig.isMac()){ assertEquals(2, rig.registered.size()); return; }
     assertEquals(2, rig.started.size());
     assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", ""), rig.started.getFirst());
     assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());

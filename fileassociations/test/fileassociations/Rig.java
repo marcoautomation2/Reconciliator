@@ -31,6 +31,7 @@ import javax.imageio.ImageIO;
 import fileassociations.MacAssociations.SystemType;
 
 final class Rig implements AutoCloseable{
+  static boolean isMac(){ return Util.lower(System.getProperty("os.name")).contains("mac"); }
   static final FamilyId familyId= new FamilyId("fassoctest");
   static final FamilyId otherFamilyId= new FamilyId("fassocother");
   static final Extension one= new Extension("fassocone");
@@ -64,7 +65,7 @@ final class Rig implements AutoCloseable{
     this.root = Util.of(root::toRealPath);
     FileAssociations.lockFile = this.root.resolve("fileassociations.lock");
     if (Util.isWindows()){ cleanWindows(); WindowsAssociations.notifyShell = () -> shellNotified.add("SHChangeNotify"); return; }
-    if (Util.isMac()){
+    if (Rig.isMac()){
       System.setProperty("user.home", path("home"));
       MacAssociations.systemTypes = e -> systemTypes.getOrDefault(e, List.of());
       MacAssociations.tags = t -> tags.getOrDefault(t, List.of());
@@ -93,7 +94,7 @@ final class Rig implements AutoCloseable{
   private void restore(){
     FileAssociations.lockFile = lockFile;
     if (Util.isWindows()){ cleanWindows(); WindowsAssociations.notifyShell = notifyShell; return; }
-    if (Util.isMac()){
+    if (Rig.isMac()){
       System.setProperty("user.home", userHome);
       MacAssociations.systemTypes = macSystemTypes;
       MacAssociations.tags = macTags;
@@ -176,7 +177,7 @@ final class Rig implements AutoCloseable{
   Objective objective(Extension e, String program, int rgb){ return new Objective(e, program(program), picture(rgb)); }
   String snapshot(){
     if (Util.isWindows()){ return Util.join(extensions.stream().flatMap(e -> Stream.of(hkcu+"Classes\\."+e.name(), fileExts+"."+e.name(), hkcu+"Classes\\"+familyId.name()+"."+e.name(), hkcu+"Classes\\"+otherFamilyId.name()+"."+e.name())).map(k -> k+"\n"+reg("query", k, "/s")), "", "\n", ""); }
-    var places= Util.isMac() ? List.of(root.resolve("home")) : List.of(root.resolve("home"), root.resolve("config"), root.resolve("etc"), root.resolve("sys"));
+    var places= Rig.isMac() ? List.of(root.resolve("home")) : List.of(root.resolve("home"), root.resolve("config"), root.resolve("etc"), root.resolve("sys"));
     return Util.join(places.stream().flatMap(p -> Util.tree(p).stream()).sorted().map(this::line), "", "\n", "");
   }
   private String line(Path p){
@@ -185,13 +186,13 @@ final class Rig implements AutoCloseable{
   }
   void chosen(Extension e, String program){
     if (Util.isWindows()){ importReg(regKey(fileExts+"."+e.name()+"\\UserChoice", "ProgId", program+"."+e.name())); return; }
-    if (Util.isMac()){ pick(typeOf(e), program); return; }
+    if (Rig.isMac()){ pick(typeOf(e), program); return; }
     Util.write(root.resolve("sys/applications").resolve(program+".desktop"), "[Desktop Entry]\nType=Application\nName="+program+"\nExec="+program+" %f\n");
     Util.write(root.resolve("config/mimeapps.list"), "[Default Applications]\n"+systemType(e)+"="+program+".desktop\n");
   }
   void opened(Extension e, String program){
     if (Util.isWindows()){ importReg(regKey(hkcu+"Classes\\."+e.name(), "", program+"."+e.name())); return; }
-    if (Util.isMac()){ holders.put(e.name(), Path.of("/Applications/"+program+".app")); return; }
+    if (Rig.isMac()){ holders.put(e.name(), Path.of("/Applications/"+program+".app")); return; }
     Util.write(root.resolve("sys/applications").resolve(program+".desktop"), "[Desktop Entry]\nType=Application\nName="+program+"\nExec="+program+" %f\nMimeType="+systemType(e)+";\n");
   }
   static String systemType(Extension e){ return e.equals(one) ? "text/x-fassocone" : "application/x-fassoc-"+e.name(); }
