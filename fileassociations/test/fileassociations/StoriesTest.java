@@ -271,8 +271,7 @@ final class StoriesTest{
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
     rig.fa(true).setExtensions(familyId, List.of(), List.of(o));
     assertEquals(List.of(List.of(o), List.of(o)), rig.asked);
-    var kept= FileAssociations.desk.associations(familyId).getFirst();
-    assertTrue(Arrays.equals(FileAssociations.desk.madeIcon(o.picture(), rig.fa(true)).orElseThrow(), kept.icon()));
+    assertTrue(Arrays.equals(FileAssociations.desk.madeIcon(o.picture(), rig.fa(true)).orElseThrow(), FileAssociations.desk.icon(familyId, o)));
   }
   @Test void anSvgPictureTheLambdaCanNotConvertIsNoPicture(){
     var broken= rig.root.resolve("pictures/broken.svg");

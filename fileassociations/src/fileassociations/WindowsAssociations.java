@@ -44,7 +44,8 @@ final class WindowsAssociations implements Desk{
   private static final Pattern command= Pattern.compile("\"([^\"<>|?*]*)\".*|([^ \"<>|?*]+)(?: .*)?");
   private static final Pattern progIdName= Pattern.compile("([a-z]+)[.]([a-z0-9]+)");
   static Runnable notifyShell= WindowsAssociations::notifyShellOfChange;
-  public List<Kept> associations(FamilyId f){ return declared(f).stream().filter(WindowsAssociations::inEffect).map(i -> new Kept(i.objective(), Util.content(i.iconFile()))).toList(); }
+  public List<Objective> associations(FamilyId f){ return declared(f).stream().filter(WindowsAssociations::inEffect).map(Item::objective).toList(); }
+  public byte[] icon(FamilyId f, Objective o){ return Util.content(declared(f).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconFile()); }
   private static boolean inEffect(Item i){
     var command= value(classes+i.progId()+"\\shell\\open\\command", "").equals(Optional.of(openCommand(i.objective().program())));
     return choice(dotted(i.objective().extension())).equals(Optional.of(i.progId())) && command;

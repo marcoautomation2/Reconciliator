@@ -202,10 +202,10 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     }
   }
   record Plan(Map<Path,byte[]> write, List<Path> delete, List<Extension> blocked){}
-  public List<Kept> associations(FamilyId f){
+  public List<Objective> associations(FamilyId f){
     var globs= globs();
     var items= declared(f);
-    return items.stream().filter(i -> inEffect(f, i, items, globs)).map(i -> new Kept(i.objective(), stored(i.iconName()))).toList();
+    return items.stream().filter(i -> inEffect(f, i, items, globs)).map(Item::objective).toList();
   }
   private static boolean inEffect(FamilyId f, Item i, List<Item> items, List<Glob> globs){
     var o= i.objective();
@@ -222,7 +222,10 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     return Arrays.equals(Util.content(entryFile(f, program)), Util.utf8(entry(f, program, items))) && Arrays.equals(Util.content(launcher(f, program)), launcherText(program));
   }
   private static boolean keeps(Choice c, String type, String entry){ return !c.key().equals(Util.lower(type)) || c.names() && c.values().equals(List.of(entry)); }
-  private static byte[] stored(String iconName){ return joined(sizes.stream().map(s -> Util.content(iconFile(s, iconName))).toList()); }
+  public byte[] icon(FamilyId f, Objective o){
+    var iconName= declared(f).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconName();
+    return joined(sizes.stream().map(s -> Util.content(iconFile(s, iconName))).toList());
+  }
   public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return pngs(picture, fa).map(LinuxAssociations::joined); }
   private static byte[] joined(List<byte[]> parts){
     var out= new ByteArrayOutputStream();

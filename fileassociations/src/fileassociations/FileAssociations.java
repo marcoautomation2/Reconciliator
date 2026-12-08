@@ -59,8 +59,8 @@ public record FileAssociations(
     objectives.stream().filter(o -> reservedExtensions.contains(o.extension())).findFirst().ifPresent(o -> { throw reservedExtension.of(familyId, o); });
     objectives.stream().filter(o -> !runnable(o.program())).findFirst().ifPresent(o -> { throw noProgram.of(familyId, o); });
     objectives.forEach(o -> wrong(o.picture()).ifPresent(w -> { throw noPicture.of(familyId, o, w); }));
-    var shown= desk.associations(familyId).stream().filter(this::shown).map(Desk.Kept::objective).toList();
-    var todo= objectives.stream().filter(o -> !shown.contains(o)).toList();
+    var kept= desk.associations(familyId);
+    var todo= objectives.stream().filter(o -> !kept.contains(o) || !shown(familyId, o)).toList();
     if (!todo.isEmpty()){ able(familyId, todo); }
     return todo;
   }
@@ -86,11 +86,8 @@ public record FileAssociations(
     if (!obstacles.none()){ throw notAble.of(familyId, inEffect.stream().filter(o -> gone.test(o.extension())).toList(), obstacles.notWritable(), obstacles.blocked()); }
     desk.release(familyId, gone, programs);
   }
-  public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().map(Desk.Kept::objective).filter(o -> runnable(o.program())).sorted(Comparator.comparing(Objective::extension)).toList(); }
-  private boolean shown(Desk.Kept k){
-    var picture= k.objective().picture();
-    return runnable(k.objective().program()) && Images.wrong(picture).isEmpty() && desk.madeIcon(picture, this).filter(i -> Arrays.equals(i, k.icon())).isPresent();
-  }
+  public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(o -> runnable(o.program())).sorted(Comparator.comparing(Objective::extension)).toList(); }
+  private boolean shown(FamilyId familyId, Objective o){ return desk.madeIcon(o.picture(), this).filter(i -> Arrays.equals(i, desk.icon(familyId, o))).isPresent(); }
   private static void distinct(List<Extension> extensions){
     var twice= extensions.stream().filter(e -> extensions.indexOf(e) != extensions.lastIndexOf(e)).findFirst();
     twice.ifPresent(e -> { throw new IllegalArgumentException("The extension \""+e.name()+"\" is twice in the Objectives or the Extensions of one call: a call names each extension at most once."); });

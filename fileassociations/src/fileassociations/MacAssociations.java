@@ -37,9 +37,12 @@ final class MacAssociations implements Desk{
   private static final Pattern itemLine= Pattern.compile("(\\S+) (\\S+) ([0-9a-f]{16}[.]icns) ((?:[0-9a-f]{2})+)");
   private static final int cfUtf8= 0x08000100;
   private static final Path nowhere= Path.of("/");
-  public List<Kept> associations(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream().filter(i -> holds(b, i)).map(i -> stored(b, i))).toList(); }
+  public List<Objective> associations(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream().filter(i -> holds(b, i)).map(Item::objective)).toList(); }
   private static boolean holds(Path bundle, Item i){ return holder.apply(i.objective().extension().name()).equals(Optional.of(bundle)); }
-  private static Kept stored(Path bundle, Item i){ return new Kept(i.objective(), Util.content(bundle.resolve("Contents/Resources").resolve(i.iconFile()))); }
+  public byte[] icon(FamilyId f, Objective o){
+    var b= bundle(f, o.program());
+    return Util.content(b.resolve("Contents/Resources").resolve(items(b).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconFile()));
+  }
   public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return Images.icns(fa, picture); }
   public Optional<Path> opener(Extension e){ return holder.apply(e.name()).flatMap(b -> b.startsWith(own()) ? programIn(objectives(b)) : Optional.of(b)); }
   private static Path own(){ return Path.of(System.getProperty("user.home"), "Library", "Application Support", prefix); }
@@ -77,7 +80,7 @@ final class MacAssociations implements Desk{
     return res;
   }
   public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){
-    var inEffect= associations(f).stream().map(Kept::objective).toList();
+    var inEffect= associations(f);
     var blocked= objectives.stream().filter(o -> !handlersShaped() || covered(o, objectives, inEffect) || foreign(bundle(f, o.program()))).map(Objective::extension).toList();
     var exts= objectives.stream().map(Objective::extension).toList();
     return new Obstacles(notWritable(f, losing(f, i -> exts.contains(i.objective().extension())).keySet()), blocked);
