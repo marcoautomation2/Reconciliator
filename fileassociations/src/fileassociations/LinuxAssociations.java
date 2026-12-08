@@ -75,17 +75,21 @@ opened(){
   watched $1 | while read d i; do
     m=$(mounted 0x$d); [ -n "$m" ] || continue
     set --; for n in $i; do set -- "$@" -o -inum $((0x$n)); done; shift
-    find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d \\( "$@" \\) -print
+    find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -print
   done | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$f"; done
 }
 busy(){
+  grep -q '^State:[[:space:]]*[RD]' /proc/$1/task/*/status && return 0
   for fd in /proc/$1/fd/*; do
-    [ -f "$fd" ] || continue
-    case "$(sed -n 's/^flags:[[:space:]]*//p' "/proc/$1/fdinfo/${fd##*/}")" in *[123567]) return 0;; esac
+    [ "${fd##*/}" -gt 2 ] && [ -f "$fd" ] || continue
+    case "$(sed -n 's/^flags:[[:space:]]*//p' "/proc/$1/fdinfo/${fd##*/}")" in *[12356]) return 0;; esac
   done
   return 1
 }
-ended(){ while busy $1; do sleep 1; done; kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; }
+ended(){
+  q=0; while [ $q -lt 3 ]; do if busy $1; then q=0; else q=$((q+1)); fi; sleep 0.3; done
+  kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+}
 started(){
   n=$1; e=$2; a=$3; set --
   while IFS= read -r v; do case "$v" in [A-Za-z_]*=*) set -- "$@" "$v";; esac; done <<END
