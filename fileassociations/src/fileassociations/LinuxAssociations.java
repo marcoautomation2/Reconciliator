@@ -108,9 +108,17 @@ restarted(){
     pgrep -u "$me" -x "$1" || started "$1" "$e" "$a"
   done
 }
+tree(){
+  case "$1" in
+    thunar) case "$(xfconf-query -c thunar -p /last-side-pane)" in ThunarTreePane|THUNAR_SIDEPANE_TYPE_TREE) return 0;; esac; return 1;;
+    nemo) [ "$(gsettings get org.nemo.window-state start-with-sidebar)" = true ] && [ "$(gsettings get org.nemo.window-state side-pane-view)" = "'tree'" ];;
+    pcmanfm-qt) for t in "${XDG_CONFIG_HOME:-$HOME/.config}"/pcmanfm-qt/*/settings.conf; do grep -qx SidePaneMode=dirtree "$t" && grep -qx SidePaneVisible=true "$t" && return 0; done; return 1;;
+    *) return 1;;
+  esac
+}
 reopened(){
   for p in $(pgrep -u "$me" -xi "$1"); do
-    e=$(environ $p); a=$(arguments $p | grep -v -e '^/' -e '^file:'); f=$(opened $p); ended $p
+    e=$(environ $p); a=$(arguments $p | grep -v -e '^/' -e '^file:'); f=$(opened $p); ended $p; tree "$1" && f=
     [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
     [ -n "$f" ] && started "$1" "$e" "$f"
   done
