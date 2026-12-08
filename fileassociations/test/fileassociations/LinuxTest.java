@@ -256,15 +256,15 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertTrue(Files.exists(other));
     assertEquals("[Default Applications]\n", read(config));
   }
-  @Test void anEntryByHandForAnotherExtensionOfAProgramInEffectRefreshesWhenReleased(){
+  @Test void anEntryByHandForAnExtensionWithNothingStoredStaysWhenThatExtensionIsReleased(){
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     var hand= home("applications/userapp-editor-A1B2C3.desktop");
     Util.write(hand, "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=text/plain;\n");
     var refreshes= rig.started.size();
     rig.fa(true).releaseExtensions(familyId, List.of(new Extension("txt")));
-    assertEquals("[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=\n", read(hand));
-    assertEquals(refreshes + 1, rig.started.size());
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=text/plain;\n", read(hand));
+    assertEquals(refreshes, rig.started.size());
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
   }
   @Test void aReleaseThatWouldChangeAnotherExtensionOfTheSameDeskTypeIsNotAble(){
@@ -488,7 +488,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertEquals(before, rig.snapshot());
     Util.ofV(() -> Files.delete(rig.root.resolve("sys/applications/editor.desktop")));
   }
-  @Test void anEntryOfTheLibraryWithDataThatCanNotBeReadIsNotInEffectAndLeavesWithTheRelease(){
+  @Test void anEntryOfTheLibraryWithDataThatCanNotBeReadIsNotInEffectAndLeavesWithTheReleaseOfAStoredAssociation(){
     var o1= rig.objective(one, "editor", 1);
     var o2= rig.objective(two, "viewer", 2);
     var o3= rig.objective(three, "third", 3);
@@ -497,7 +497,8 @@ X-FileAssociations-Picture-fassoctwo=%s
     Util.write(e1, read(e1).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41"));
     var e2= home("applications/"+entry(o2.program()));
     Util.write(e2, joined(Util.content(e2), new byte[]{(byte)0xff}));
-    assertEquals(List.of(o3), rig.fa(true).associations(familyId));
+    Util.write(o3.picture(), Rig.png(4, 64));
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), Util.entries(home("applications")).stream().filter(p -> p.getFileName().toString().startsWith("fileassociations_")).toList());
   }
@@ -546,18 +547,17 @@ X-FileAssociations-Picture-fassoctwo=%s
     Err.strCmp("[###]weight=\"51\"/><sub-class-of type=\"text/x-fassocone\"/><icon [###]", read(pack()));
   }
   @Test void theProgramThatOpensAnExtensionFollowsTheChoicesAndTheEntriesOfTheDesk(){
-    var desk= FileAssociations.desk;
     var list= rig.root.resolve("config/mimeapps.list");
-    assertEquals(Optional.of(Path.of("viewer")), desk.opener(one));
+    assertEquals(Optional.of(Path.of("viewer")), rig.opener(one));
     Util.write(list, "[Removed Associations]\ntext/x-fassocone=viewer.desktop;\n");
-    assertEquals(Optional.empty(), desk.opener(one));
+    assertEquals(Optional.empty(), rig.opener(one));
     Util.write(rig.root.resolve("sys/applications/first.desktop"), "[Desktop Entry]\nType=Application\nName=first\nExec=first %f\n");
     Util.write(rig.root.resolve("sys/applications/second.desktop"), "[Desktop Entry]\nType=Application\nName=second\nExec=second %f\n");
     Util.write(list, "[Added Associations]\ntext/x-fassocone=first.desktop;\n[Default Applications]\ntext/x-fassocone=second.desktop\n");
-    assertEquals(Optional.of(Path.of("second")), desk.opener(one));
+    assertEquals(Optional.of(Path.of("second")), rig.opener(one));
     Util.write(list, "");
     Util.write(rig.root.resolve("sys/applications/viewer.desktop"), "[Desktop Entry]\nType=Application\nName=Viewer\nExec=viewer %f\nMimeType=Text/X-FassocOne;\n");
-    assertEquals(Optional.of(Path.of("viewer")), desk.opener(one));
+    assertEquals(Optional.of(Path.of("viewer")), rig.opener(one));
   }
   @Test void anIndexOfProgramsThatIsNotUtf8IsNotAble(){
     var cache= home("applications/mimeinfo.cache");

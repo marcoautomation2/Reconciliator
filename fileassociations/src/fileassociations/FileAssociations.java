@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -74,16 +73,15 @@ public record FileAssociations(
   }
   public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
     distinct(extensions);
-    locked(() -> released(familyId, extensions::contains, programs -> opened(extensions, programs)));
+    locked(() -> released(familyId, extensions::contains));
   }
-  private static boolean opened(List<Extension> extensions, Set<Path> programs){ return extensions.stream().map(desk::opener).flatMap(Optional::stream).anyMatch(programs::contains); }
-  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true, _ -> true)); }
-  private void released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> opened){
-    var inEffect= associations(familyId);
-    var programs= inEffect.stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
-    if (programs.isEmpty() || !opened.test(programs)){ return; }
+  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true)); }
+  private void released(FamilyId familyId, Predicate<Extension> gone){
+    var programs= desk.stored(familyId).stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
+    var leaving= desk.families().stream().flatMap(g -> desk.stored(g).stream()).filter(o -> gone.test(o.extension()) && programs.contains(o.program())).distinct().sorted(Comparator.comparing(Objective::extension)).toList();
+    if (leaving.isEmpty()){ return; }
     var obstacles= desk.obstaclesToRelease(familyId, gone, programs);
-    if (!obstacles.none()){ throw notAble.of(familyId, inEffect.stream().filter(o -> gone.test(o.extension())).toList(), obstacles.notWritable(), obstacles.blocked()); }
+    if (!obstacles.none()){ throw notAble.of(familyId, leaving, obstacles.notWritable(), obstacles.blocked()); }
     desk.release(familyId, gone, programs);
   }
   public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(this::inEffect).map(Desk.Kept::objective).sorted(Comparator.comparing(Objective::extension)).toList(); }

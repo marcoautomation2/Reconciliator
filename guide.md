@@ -49,7 +49,9 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 
 An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows its icon for that file.
 To 'set' an extension is to make an Objective for that extension hold.
-To 'release' an extension is to make the Objectives for that extension stop holding, and to delete the choices for that extension that name a program of those Objectives.
+The desk 'stores' an Objective for a `FamilyId` from the `setExtensions` that set it until its release, also after the Objective stops holding because its picture was deleted or replaced.
+The 'programs of a `FamilyId`' are the programs of the Objectives that the desk stores for that `FamilyId`.
+To 'release' an extension is to delete what the desk stores for that extension and the programs of a `FamilyId`, and to delete the choices for that extension that name one of those programs.
 A 'change' is a call of `setExtensions`, `releaseExtensions` or `eradicateAll` that writes to the desk.
 
 A wrong `FamilyId` or `Extension`, such as `new Extension("CSV")`, throws an `IllegalArgumentException` at once.
@@ -201,18 +203,19 @@ private static void opened(List<File> files, CountDownLatch arrived){
 ## Releasing: `releaseExtensions` and `eradicateAll`
 
 `releaseExtensions(familyId, extensions)` releases the extensions in the list from the programs of the `FamilyId`.
-`eradicateAll(familyId)` releases everything that the desk keeps under the `FamilyId`.
+`eradicateAll(familyId)` releases every extension that the desk stores for the programs of the `FamilyId`.
 The button "Unregister" of the example does that:
 
 ```java
 static void unregister(){ fileAssociations().eradicateAll(familyId); }
 ```
 
-For each extension that `releaseExtensions` or `eradicateAll` releases, the call also deletes the choices that the person made by hand for that extension and a program of the `FamilyId`, and makes the Objectives that another `FamilyId` set for that extension and those programs stop holding, so that a double click on such a file does not start those programs any more.
+For each extension that `releaseExtensions` or `eradicateAll` releases, the call also deletes the choices that the person made by hand for that extension and a program of the `FamilyId`, and deletes what the desk stores under another `FamilyId` for that extension and those programs, so that a double click on such a file does not start those programs any more.
 Afterwards a double click starts the program that opened those files before the first `setExtensions`.
 On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead; on macOS this is to be checked.
-`eradicateAll` ends with no change when no Objective of the `FamilyId` holds.
-`releaseExtensions` ends with no change when no double click on a file with an extension of the list starts a program of an Objective of the `FamilyId` that holds.
+`eradicateAll` ends with no change when the desk stores no Objective for the `FamilyId`.
+`releaseExtensions` ends with no change when the desk stores, under any `FamilyId`, no Objective for an extension of the list and a program of the `FamilyId`.
+A picture that was deleted or replaced does not stop a release.
 The two calls end with NotAble, with no change, in these cases:
 
 - a file or folder that they must change can not be written;

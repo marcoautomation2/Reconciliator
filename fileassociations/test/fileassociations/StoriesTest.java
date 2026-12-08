@@ -251,8 +251,8 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(List.of(o2), rig.fa(true).associations(familyId));
-    assertNotEquals(Optional.of(o1.program()), FileAssociations.desk.opener(one));
-    assertEquals(Optional.of(o2.program()), FileAssociations.desk.opener(two));
+    assertNotEquals(Optional.of(o1.program()), rig.opener(one));
+    assertEquals(Optional.of(o2.program()), rig.opener(two));
   }
   @Test void twoProgramsOfOneFamilyIdLeaveWithEradicateAll(){
     if (Rig.isMac()){ fail("check on macOS: the Story of twoProgramsOfOneFamilyIdLeaveWithEradicateAll is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
@@ -368,16 +368,33 @@ final class StoriesTest{
     assertEquals(before, rig.snapshot());
     assertEquals(0, refreshes());
   }
-  @Test void aReleaseWithNoAssociationInEffectChangesNothingAndRefreshesNothing(){
-    var o= rig.objective(one, "editor", 1);
-    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
-    Util.write(o.picture(), Rig.png(3, 64));
+  @Test void aReleaseOfAnExtensionWithNothingStoredForTheProgramsChangesNothingAndRefreshesNothing(){
+    rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
     var place= Util.isWindows() ? Util.entries(Path.of(System.getenv("LOCALAPPDATA"), "fileassociations")).getFirst() : readOnlyPlace();
     var before= rig.snapshot();
     var refreshes= refreshes();
-    Rig.withReadOnly(place, this::released);
+    Rig.withReadOnly(place, () -> rig.fa(true).releaseExtensions(familyId, List.of(two, three)));
     assertEquals(before, rig.snapshot());
     assertEquals(refreshes, refreshes());
+  }
+  @Test void aDeletedPictureDoesNotStopEradicateAll(){
+    var before= rig.snapshot();
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    Util.ofV(() -> Files.delete(o.picture()));
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals(List.of(), FileAssociations.desk.stored(familyId));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
+    if (!Rig.isMac()){ assertEquals(before, rig.snapshot()); }
+  }
+  @Test void aReplacedPictureDoesNotStopReleaseExtensions(){
+    var o= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "editor", 2);
+    rig.fa(true).setExtensions(familyId, List.of(o, o2), List.of());
+    Util.write(o.picture(), Rig.png(3, 64));
+    rig.fa(true).releaseExtensions(familyId, List.of(one));
+    assertEquals(List.of(o2), FileAssociations.desk.stored(familyId));
+    assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
   @Test void aDeskThatChangesWhileThePersonIsAskedEndsWithNotAbleAndChangesNothing(){
     if (Util.isWindows()){ fail("check on Windows: deny the writing of the key .fassocone while the person is asked; setExtensions must end with NotAble and the desk must not change"); }
