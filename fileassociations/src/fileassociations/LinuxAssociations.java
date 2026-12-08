@@ -77,7 +77,7 @@ folders(){
   k=$(places)
   watched $1 | while read d i; do
     set --; for n in $i; do case "$n" in [89a-f]???????????????) ;; *) set -- "$@" -o -inum $((0x$n));; esac; done; [ $# -gt 0 ] || continue; shift
-    mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n'; done | single
+    mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' | awk -v r="$(stat -c %d "$m")" '$2 == r'; done | single
   done | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$f"; done
 }
 sample(){
