@@ -59,7 +59,7 @@ nudge(){
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
-  sleep 1; echo "$flipped" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done
+  [ -z "$flipped" ] || sleep 1; echo "$flipped" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
