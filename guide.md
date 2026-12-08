@@ -205,7 +205,9 @@ private static void opened(List<File> files, CountDownLatch arrived){
 ## Releasing: `releaseExtensions` and `eradicateAll`
 
 `releaseExtensions(familyId, extensions)` releases the extensions in the list from the programs of the `FamilyId`.
-`eradicateAll(familyId)` releases every extension of the Objectives that the desk keeps for the `FamilyId`.
+Afterwards the desk keeps nothing that the library made for the `FamilyId` only for those extensions; what still serves another extension, such as the launcher of a program, stays.
+`eradicateAll(familyId)` releases every extension of the Objectives that the desk keeps, under any `FamilyId`, for the programs of the `FamilyId`.
+Afterwards the desk keeps nothing that the library made for the `FamilyId`.
 The button "Unregister" of the example calls `eradicateAll`:
 
 ```java

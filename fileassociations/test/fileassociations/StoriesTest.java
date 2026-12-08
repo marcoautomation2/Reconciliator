@@ -549,4 +549,69 @@ final class StoriesTest{
     assertEquals(List.of(), rig.fa(true).associations(familyId));
     assertNotEquals(Optional.of(o.program()), rig.opener(one));
   }
+  @Test void eradicateAllLeavesNothingOfTheFamilyIdFromADirtyDesk(){
+    if (Util.isLinux()){ Util.write(rig.root.resolve("home/applications/userapp-editor-A1B2C3.desktop"), "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+rig.program("editor")+"\" %f\nMimeType=text/plain;\n"); }
+    var before= rig.snapshot();
+    for (var i= 1; i < 6; i += 1){
+      rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", i)), List.of());
+      rig.fa(true).releaseExtensions(familyId, List.of(one));
+    }
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "viewer", 2);
+    rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
+    rig.fa(true).setExtensions(otherFamilyId, List.of(rig.objective(three, "editor", 3)), List.of());
+    Util.write(o1.picture(), Rig.png(9, 64));
+    Util.ofV(() -> Files.delete(o2.program()));
+    if (Util.isLinux()){
+      var e= rig.entry(familyId, o2.program());
+      Util.write(e, Util.content(e).length == 0 ? new byte[]{(byte)0xff} : Arrays.copyOf(Util.content(e), Util.content(e).length + 1));
+      Util.write(rig.root.resolve("sys/mime/globs2"), "90:text/x-winner:*.fassocone\n50:text/x-fassocone:*.fassocone\n50:text/plain:*.txt\n");
+      Util.write(rig.root.resolve("sys/applications/winner.desktop"), "[Desktop Entry]\nType=Application\nName=winner\nExec=winner %f\nMimeType=text/x-winner;\n");
+    }
+    if (Util.isWindows()){ rig.opened(one, "otherProgram"); }
+    if (Rig.isMac()){ rig.holders.put(one.name(), Path.of("/Applications/Winner.app")); }
+    rig.fa(true).eradicateAll(familyId);
+    if (Util.isLinux()){
+      Util.write(rig.root.resolve("sys/mime/globs2"), "50:text/x-fassocone:*.fassocone\n50:text/plain:*.txt\n");
+      Util.ofV(() -> Files.delete(rig.root.resolve("sys/applications/winner.desktop")));
+    }
+    if (Util.isWindows()){ Rig.reg("delete", Rig.hkcu+"Classes\\.fassocone", "/f"); }
+    if (Rig.isMac()){ rig.holders.remove(one.name()); }
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    assertEquals(List.of(), rig.fa(true).associations(otherFamilyId));
+    assertEquals(before, rig.snapshot(), "the snapshot holds the names and contents of the files and the keys; the folder times, the time of the hicolor folder and the lock file are not in it");
+  }
+  @Test void releaseExtensionsLeavesNothingOfTheReleasedExtensionsFromADirtyDesk(){
+    if (Util.isLinux()){ Util.write(rig.root.resolve("home/applications/userapp-editor-A1B2C3.desktop"), "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+rig.program("editor")+"\" %f\nMimeType=text/plain;\n"); }
+    var b= rig.objective(two, "editor", 2);
+    var c= rig.objective(three, "editor", 3);
+    rig.fa(true).setExtensions(familyId, List.of(b), List.of());
+    rig.fa(true).setExtensions(otherFamilyId, List.of(c), List.of());
+    var expected= rig.snapshot();
+    rig.fa(true).eradicateAll(familyId);
+    rig.fa(true).eradicateAll(otherFamilyId);
+    for (var i= 4; i < 9; i += 1){
+      rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", i)), List.of());
+      rig.fa(true).releaseExtensions(familyId, List.of(one));
+    }
+    var a= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(a, b), List.of());
+    rig.fa(true).setExtensions(otherFamilyId, List.of(c), List.of());
+    Util.write(a.picture(), Rig.png(9, 64));
+    if (Util.isLinux()){
+      Util.write(rig.root.resolve("sys/mime/globs2"), "90:text/x-winner:*.fassocone\n50:text/x-fassocone:*.fassocone\n50:text/plain:*.txt\n");
+      Util.write(rig.root.resolve("sys/applications/winner.desktop"), "[Desktop Entry]\nType=Application\nName=winner\nExec=winner %f\nMimeType=text/x-winner;\n");
+    }
+    if (Util.isWindows()){ rig.opened(one, "otherProgram"); }
+    if (Rig.isMac()){ rig.holders.put(one.name(), Path.of("/Applications/Winner.app")); }
+    rig.fa(true).releaseExtensions(familyId, List.of(one));
+    if (Util.isLinux()){
+      Util.write(rig.root.resolve("sys/mime/globs2"), "50:text/x-fassocone:*.fassocone\n50:text/plain:*.txt\n");
+      Util.ofV(() -> Files.delete(rig.root.resolve("sys/applications/winner.desktop")));
+    }
+    if (Util.isWindows()){ Rig.reg("delete", Rig.hkcu+"Classes\\.fassocone", "/f"); }
+    if (Rig.isMac()){ rig.holders.remove(one.name()); }
+    assertEquals(List.of(b), rig.fa(true).associations(familyId));
+    assertEquals(expected, rig.snapshot(), "the snapshot holds the names and contents of the files and the keys; the folder times, the time of the hicolor folder and the lock file are not in it");
+  }
 }

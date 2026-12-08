@@ -252,9 +252,9 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain\n", read(plain));
     assertEquals("[Default Applications]\ntext/plain=userapp-editor-A1B2C3.desktop\n", read(config));
     rig.fa(true).eradicateAll(familyId);
-    assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=\nNoDisplay=true\n", read(both));
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain;\nNoDisplay=true\n", read(both));
     assertTrue(Files.exists(other));
-    assertEquals("[Default Applications]\n", read(config));
+    assertEquals("[Default Applications]\ntext/plain=userapp-editor-A1B2C3.desktop\n", read(config));
   }
   @Test void anEntryByHandForAnExtensionWithNothingStoredStaysWhenThatExtensionIsReleased(){
     var o= rig.objective(one, "editor", 1);
