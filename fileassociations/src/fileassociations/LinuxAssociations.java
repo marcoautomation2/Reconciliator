@@ -37,15 +37,15 @@ exec >/dev/null 2>&1 9<"$HOME"
 me=$(id -u)
 nl='
 '
-implicit(){ command -v dconf && [ -z "$(dconf read "/$(echo "$1" | tr . /)/$2")" ]; }
+implicit(){ command -v dconf && [ -z "$(dconf read "$(gsettings list-schemas --print-paths | awk -v s="$1" '$1 == s { print $2 }')$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
-idle(){ for p in $(pgrep -u "$me" -x 'nautilus|io.elementary.f'); do settled $p; done; }
+idle(){ for p in $(pgrep -u "$me" -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do settled $p; done; }
 nudge(){
   idle; kept=
   while read -r s k; do
     v=$(gsettings get "$s" "$k"); case "$v" in true) o=false;; false) o=true;; *) continue;; esac
     if implicit "$s" "$k"; then u=unset; else u=set; fi
-    gsettings set "$s" "$k" "$o"; case "$s" in org.mate.caja.*) sleep 2;; esac; back "$s" "$k" "$v" $u; kept="$kept$nl$s $k $v $u"
+    gsettings set "$s" "$k" "$o"; back "$s" "$k" "$v" $u; kept="$kept$nl$s $k $v $u"
   done <<END
 org.gtk.gtk4.Settings.FileChooser show-hidden
 org.gtk.Settings.FileChooser show-hidden
