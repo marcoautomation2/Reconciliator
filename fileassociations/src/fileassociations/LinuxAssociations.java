@@ -69,13 +69,12 @@ places(){
 watched(){
   for fd in /proc/$1/fd/*; do [ "$(readlink "$fd")" = anon_inode:inotify ] && sed -n 's/^inotify.* ino:\\([0-9a-f]*\\) sdev:\\([0-9a-f]*\\) .*/\\2 \\1/p' "/proc/$1/fdinfo/${fd##*/}"; done | sort -u | awk '{ a[$1]=a[$1] " " $2 } END { for (d in a) print d a[d] }'
 }
-mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d && $4 == "/" { print $5; exit }' /proc/self/mountinfo | sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | xargs -0 printf '%b'; }
+mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d { print $5 }' /proc/self/mountinfo | sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 opened(){
   k=$(places)
   watched $1 | while read d i; do
-    m=$(mounted 0x$d); [ -n "$m" ] || continue
     set --; for n in $i; do set -- "$@" -o -inum $((0x$n)); done; shift
-    find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -print
+    mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -print; done
   done | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$f"; done
 }
 busy(){
