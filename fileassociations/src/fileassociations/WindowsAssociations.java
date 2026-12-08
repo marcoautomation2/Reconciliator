@@ -20,7 +20,7 @@ import java.util.stream.Stream;
 final class WindowsAssociations implements Desk{
   record Entry(String key, String name, String data){}
   record Item(Objective objective, String progId, Path iconFile){}
-  private static final String prefix= "fileassociations";
+  private static final String library= "fileassociations";
   private static final String classes= "HKEY_CURRENT_USER\\Software\\Classes\\";
   private static final String machineClasses= "HKEY_LOCAL_MACHINE\\Software\\Classes\\";
   private static final String fileExts= "HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\";
@@ -106,7 +106,7 @@ final class WindowsAssociations implements Desk{
       userChoices(e).forEach(WindowsAssociations::deleteKey);
       var previous= value(classes+progId, previousValue).or(() -> value(classes+e, "").filter(p -> !p.equals(progId) && !p.isEmpty()));
       var ico= icos.get(o);
-      var file= own().resolve(prefix+"_"+f.name()+"_"+Util.hash(ico)+".ico");
+      var file= own().resolve(library+"_"+f.name()+"_"+Util.hash(ico)+".ico");
       Util.write(file, ico);
       deleteKey(classes+progId);
       entries(o, progId, file, previous).forEach(WindowsAssociations::set);
@@ -129,7 +129,8 @@ final class WindowsAssociations implements Desk{
     var mine= mine(f, gone, programs);
     var chosen= chosen(gone, choiceNames(mine, programs));
     var listed= openedWith(gone, programs).stream().map(Entry::key);
-    var exts= Stream.of(mine.stream().map(WindowsAssociations::extensionOf), Stream.concat(chosen.stream(), listed).map(WindowsAssociations::extensionAt)).flatMap(x -> x).distinct();
+    var keys= Stream.concat(chosen.stream(), listed).map(WindowsAssociations::extensionAt);
+    var exts= Stream.concat(mine.stream().map(WindowsAssociations::extensionOf), keys).distinct();
     var blocked= exts.filter(e -> !ableToRelease(e, mine, chosen)).toList();
     return new Obstacles(ownNotWritable(), blocked);
   }
@@ -192,7 +193,7 @@ final class WindowsAssociations implements Desk{
     if (status == 0){ call("RegCloseKey", result.get(ValueLayout.ADDRESS, 0)); }
     return status;
   }
-  private static Path own(){ return Path.of(System.getenv("LOCALAPPDATA"), prefix); }
+  private static Path own(){ return Path.of(System.getenv("LOCALAPPDATA"), library); }
   private static String dotted(Extension e){ return "."+e.name(); }
   private static String openCommand(Path program){ return "\""+program+"\" \"%1\""; }
   private static String progId(FamilyId f, Extension e){ return f.name()+"."+e.name(); }

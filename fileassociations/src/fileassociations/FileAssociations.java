@@ -80,14 +80,14 @@ public record FileAssociations(
   }
   public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
     distinct(extensions);
-    locked(() -> released(familyId, extensions::contains, programs -> opened(extensions, programs)));
+    locked(() -> released(familyId, extensions::contains, programs -> clicked(extensions, programs)));
   }
-  private static boolean opened(List<Extension> extensions, Set<Path> programs){ return extensions.stream().map(desk::opener).flatMap(Optional::stream).anyMatch(programs::contains); }
+  private static boolean clicked(List<Extension> extensions, Set<Path> programs){ return extensions.stream().map(desk::opener).flatMap(Optional::stream).anyMatch(programs::contains); }
   public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true, _ -> true)); }
-  private Set<Path> released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> opened){
+  private Set<Path> released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> clicked){
     var kept= associations(familyId);
     var programs= kept.stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
-    if (!programs.isEmpty() && opened.test(programs)){ able(familyId, kept.stream().filter(o -> gone.test(o.extension())).toList(), desk.release(familyId, gone, programs)); }
+    if (!programs.isEmpty() && clicked.test(programs)){ able(familyId, kept.stream().filter(o -> gone.test(o.extension())).toList(), desk.release(familyId, gone, programs)); }
     return programs;
   }
   public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(o -> runnable(o.program())).sorted(Comparator.comparing(Objective::extension)).toList(); }

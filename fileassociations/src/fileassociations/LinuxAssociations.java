@@ -73,7 +73,7 @@ watched(){
 }
 mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d { print $5 }' /proc/self/mountinfo | unescaped; }
 single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
-opened(){
+folders(){
   k=$(places)
   watched $1 | while read d i; do
     set --; for n in $i; do case "$n" in [89a-f]???????????????) ;; *) set -- "$@" -o -inum $((0x$n));; esac; done; [ $# -gt 0 ] || continue; shift
@@ -119,7 +119,7 @@ tree(){
 }
 reopened(){
   for p in $(pgrep -u "$me" -xi "$1"); do
-    e=$(environ $p); a=$(arguments $p | grep -v -e '^/' -e '^file:'); f=$(opened $p); ended $p; tree "$1" && f=
+    e=$(environ $p); a=$(arguments $p | grep -v -e '^/' -e '^file:'); f=$(folders $p); ended $p; tree "$1" && f=
     kill -0 $p && continue
     [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
     [ -n "$f" ] && started "$1" "$e" "$f"
@@ -248,10 +248,10 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     var lines= choices().stream().filter(c -> c.key().equals(type)).toList();
     var removed= lines.stream().filter(c -> c.section().equals("[Removed Associations]")).flatMap(c -> c.values().stream()).toList();
     var named= Stream.of("[Default Applications]", "[Added Associations]").flatMap(s -> lines.stream().filter(c -> c.section().equals(s))).flatMap(c -> c.values().stream());
-    var found= listing(type).stream().map(p -> p.getFileName().toString()).filter(n -> !removed.contains(n));
+    var found= openers(type).stream().map(p -> p.getFileName().toString()).filter(n -> !removed.contains(n));
     return Stream.concat(named, found).map(LinuxAssociations::entryNamed).flatMap(Optional::stream).findFirst();
   }
-  private static List<Path> listing(String type){ return appDirs().stream().flatMap(d -> listed(d, ".desktop").stream()).filter(p -> opens(p).map(Util::lower).anyMatch(type::equals)).toList(); }
+  private static List<Path> openers(String type){ return appDirs().stream().flatMap(d -> listed(d, ".desktop").stream()).filter(p -> opens(p).map(Util::lower).anyMatch(type::equals)).toList(); }
   private static Optional<Path> entryNamed(String name){ return appDirs().stream().map(d -> d.resolve(name)).filter(Files::isRegularFile).findFirst(); }
   private static Optional<Path> program(Path entry){ return marked(entry) ? programOf(Util.lines(entry)) : runs(entry); }
   private static Optional<Path> programOf(List<String> text){ return text.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().flatMap(m -> Util.unhex(m.group(1))); }
@@ -289,10 +289,14 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     families.put(f, next);
     var leaving= departing(families);
     var entries= objectives.stream().collect(Collectors.toMap(o -> typeOf(f, o.extension()), o -> entryFile(f, o.program()).getFileName().toString()));
-    var edits= rewritten(c -> Optional.of(c.line()).filter(_ -> !leaving.contains(c.key()) && (!entries.containsKey(c.key()) || keeps(c, c.key(), entries.get(c.key())))));
-    var foreign= Files.exists(packageFile(f)) && !marked(f, packageFile(f));
+    var edits= rewritten(c -> chosenLine(c, leaving, entries));
+    var foreign= Files.exists(packageFile(f)) && !ownPackage(f, packageFile(f));
     var blocked= exts.stream().filter(e -> foreign || globs.stream().anyMatch(g -> g.weight() >= 100 && g.matches(e))).toList();
     return plan(families, icons, edits, blocked);
+  }
+  private static Optional<String> chosenLine(Choice c, Set<String> leaving, Map<String,String> entries){
+    var stays= !leaving.contains(c.key()) && (!entries.containsKey(c.key()) || keeps(c, c.key(), entries.get(c.key())));
+    return Optional.of(c.line()).filter(_ -> stays);
   }
   private static Plan releasePlan(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var current= declared(f);
@@ -312,12 +316,12 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     var edits= new LinkedHashMap<Path,byte[]>();
     for (var p : editable){ retyped(p, leaves).ifPresent(b -> edits.put(p, b)); }
     var dropped= new HashSet<>(editable.stream().flatMap(LinuxAssociations::opens).filter(leaves).map(Util::lower).toList());
-    var kept= families.entrySet().stream().flatMap(e -> e.getValue().stream().map(i -> entryFile(e.getKey(), i.objective().program()).getFileName().toString())).collect(Collectors.toUnmodifiableSet());
-    var deleted= runners.keySet().stream().filter(n -> n.startsWith(library+"_") && !kept.contains(n)).collect(Collectors.toUnmodifiableSet());
-    Function<Choice,Optional<String>> unchosen= c -> leaving.contains(c.key()) ? Optional.empty() : c.without(systemTypes.contains(c.key()) ? runners.keySet() : deleted);
+    var entriesLeft= entryNames(families);
+    var deleted= runners.keySet().stream().filter(n -> n.startsWith(library+"_") && !entriesLeft.contains(n)).collect(Collectors.toUnmodifiableSet());
+    Function<Choice,Optional<String>> unchosen= c -> unchosen(c, leaving, systemTypes, runners.keySet(), deleted);
     choices().stream().filter(c -> systemTypes.contains(c.key()) && !unchosen.apply(c).equals(Optional.of(c.line()))).forEach(c -> dropped.add(c.key()));
     edits.putAll(rewritten(unchosen));
-    Predicate<String> stuck= t -> dropped.contains(t) && !covered(t, globs, gone) || picked(t, programs, unchosen, editable);
+    Predicate<String> stuck= t -> stuck(t, dropped, globs, gone) || picked(t, programs, unchosen, editable);
     var blocked= exts.stream().filter(e -> globs.stream().filter(g -> g.matches(e)).map(Glob::type).anyMatch(stuck)).toList();
     return plan(families, Map.of(), edits, blocked);
   }
@@ -338,9 +342,17 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
   private static boolean covered(String type, List<Glob> globs, Predicate<Extension> gone){
     return globs.stream().filter(g -> g.type().equals(type)).map(Glob::extension).flatMap(Optional::stream).allMatch(gone);
   }
+  private static Set<String> entryNames(Map<FamilyId,List<Item>> families){
+    return families.entrySet().stream().flatMap(e -> e.getValue().stream().map(i -> entryFile(e.getKey(), i.objective().program()).getFileName().toString())).collect(Collectors.toUnmodifiableSet());
+  }
+  private static Optional<String> unchosen(Choice c, Set<String> leaving, Set<String> systemTypes, Set<String> runners, Set<String> deleted){
+    if (leaving.contains(c.key())){ return Optional.empty(); }
+    return c.without(systemTypes.contains(c.key()) ? runners : deleted);
+  }
+  private static boolean stuck(String type, Set<String> dropped, List<Glob> globs, Predicate<Extension> gone){ return dropped.contains(type) && !covered(type, globs, gone); }
   private static boolean picked(String type, Set<Path> programs, Function<Choice,Optional<String>> unchosen, List<Path> editable){
     var chosen= choices().stream().filter(c -> c.key().equals(type) && c.names()).map(unchosen).anyMatch(Optional::isPresent);
-    var pick= listing(type).stream().filter(p -> !editable.contains(p)).findFirst();
+    var pick= openers(type).stream().filter(p -> !editable.contains(p)).findFirst();
     return !chosen && pick.flatMap(LinuxAssociations::runs).filter(programs::contains).isPresent();
   }
   private static LinkedHashMap<FamilyId,List<Item>> losing(Predicate<Item> leaves){
@@ -447,13 +459,16 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
   private static Item item(Objective o, String line){ return new Item(o, typeAttribute.matcher(line).results().findFirst().orElseThrow().group(1), iconAttribute.matcher(line).results().map(r -> r.group(1)).findFirst().orElse(""), line); }
   private static Map<Extension,String> declaredTypes(FamilyId f){
     var res= new LinkedHashMap<Extension,String>();
-    for (var l : marked(f, packageFile(f)) ? Util.lines(packageFile(f)) : List.<String>of()){
-      typeAttribute.matcher(l).results().map(r -> Util.lower(r.group(1))).filter(t -> t.startsWith(typesOf(f))).flatMap(t -> Extension.read(t.substring(typesOf(f).length())).stream()).findFirst().ifPresent(e -> res.put(e, l));
+    for (var l : ownPackage(f, packageFile(f)) ? Util.lines(packageFile(f)) : List.<String>of()){
+      declaredExtension(f, l).ifPresent(e -> res.put(e, l));
     }
     return res;
   }
+  private static Optional<Extension> declaredExtension(FamilyId f, String line){
+    return typeAttribute.matcher(line).results().map(r -> Util.lower(r.group(1))).filter(t -> t.startsWith(typesOf(f))).flatMap(t -> Extension.read(t.substring(typesOf(f).length())).stream()).findFirst();
+  }
   private static int weightOf(String line){ return weightAttribute.matcher(line).results().map(r -> Integer.parseInt(r.group(1))).findFirst().orElse(0); }
-  private static boolean marked(FamilyId f, Path pack){
+  private static boolean ownPackage(FamilyId f, Path pack){
     var types= typeAttribute.matcher(Util.join(Util.lines(pack), "", "\n", "")).results().map(r -> Util.lower(r.group(1))).toList();
     return !types.isEmpty() && types.stream().allMatch(t -> t.startsWith(typesOf(f)));
   }
