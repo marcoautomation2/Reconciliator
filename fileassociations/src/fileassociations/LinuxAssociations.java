@@ -74,7 +74,7 @@ watched(){
 mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d { print $5 }' /proc/self/mountinfo | unescaped; }
 single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
 folders(){
-  k=$(places)
+  k=$(places | while IFS= read -r p; do realpath -m -- "$p"; done)
   watched $1 | while read d i; do
     set --; for n in $i; do case "$n" in [89a-f]???????????????) ;; *) set -- "$@" -o -inum $((0x$n));; esac; done; [ $# -gt 0 ] || continue; shift
     mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' | awk -v r="$(stat -c %d "$m")" '$2 == r'; done | single
