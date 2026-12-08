@@ -241,12 +241,15 @@ X-FileAssociations-Picture-fassoctwo=%s
     Util.write(both, "[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/x-fassocone;text/plain;\nNoDisplay=true\n");
     Util.write(only, "[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/x-fassocone;\nNoDisplay=true\n");
     Util.write(other, "[Desktop Entry]\nType=Application\nName=viewer\nExec=/usr/bin/viewer %f\nMimeType=text/x-fassocone;\n");
+    var plain= home("applications/userapp-editor-J1K2L3.desktop");
+    Util.write(plain, "[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain\n");
     var config= rig.root.resolve("config/mimeapps.list");
     Util.write(config, "[Default Applications]\ntext/x-fassocone=userapp-editor-D4E5F6.desktop\ntext/plain=userapp-editor-A1B2C3.desktop\n");
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=\nNoDisplay=true\n", read(only));
     assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain;\nNoDisplay=true\n", read(both));
     assertTrue(Files.exists(other));
+    assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=text/plain\n", read(plain));
     assertEquals("[Default Applications]\ntext/plain=userapp-editor-A1B2C3.desktop\n", read(config));
     rig.fa(true).eradicateAll(familyId);
     assertEquals("[Desktop Entry]\nType=Application\nName=editor\n"+exec+"MimeType=\nNoDisplay=true\n", read(both));
@@ -596,7 +599,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertEquals(before, rig.snapshot());
   }
   @Test void aFolderOfDataWithAPercentSignThatDidNotExistStaysAfterTheLastFamilyIdLeft(){
-    var data= rig.root.resolve("da%ta");
+    var data= rig.root.resolve("new/da%ta");
     rig.variables.put("XDG_DATA_HOME", data.toString());
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
@@ -605,6 +608,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     Err.strCmp("[###]\nExec=\""+own.toString().replace("%", "%%")+"\" %f\n[###]", read(e));
     assertEquals(List.of("ran /tmp/a.fassocone"), rig.launched(e, "/tmp/a.fassocone"));
     rig.fa(true).eradicateAll(familyId);
+    assertTrue(Files.isDirectory(data));
     assertEquals(List.of(), Util.entries(data));
   }
   @Test void anEmptyListOfFoldersOfDataMeansTheFoldersOfTheSystem(){
@@ -645,15 +649,16 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     Err.strCmp("[###]MimeType=text/plain;\n", read(hand));
   }
-  @Test void anEntryByHandThatListsATypeOfTheLibraryCountsItsExtension(){
+  @Test void anEntryByHandThatListsATypeOfTheLibraryForAnotherExtensionDoesNotBringThatExtensionIntoTheRelease(){
     Util.write(rig.root.resolve("sys/mime/globs2"), "50:text/x-fassocone:*.fassocone\n50:application/x-fassoc-fassoctwo:*.fassoctwo\n");
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     Util.write(home("applications/userapp-editor-A1B2C3.desktop"), "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=application/x-fileassociations-fassoctest-fassoctwo;\n");
-    var list= rig.root.resolve("config/mimeapps.list");
-    Util.write(list, "[Default Applications]\napplication/x-fassoc-fassoctwo=userapp-editor-A1B2C3.desktop\n");
+    var system= rig.root.resolve("sys/applications/editor.desktop");
+    Util.write(system, "[Desktop Entry]\nType=Application\nName=editor\nExec=\""+o.program()+"\" %f\nMimeType=application/x-fassoc-fassoctwo;\n");
     rig.fa(true).eradicateAll(familyId);
-    assertEquals("[Default Applications]\n", read(list));
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    Util.ofV(() -> Files.delete(system));
   }
   @Test void anEntryWithANameOfTheLibraryButWithoutItsMarkStays(){
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());

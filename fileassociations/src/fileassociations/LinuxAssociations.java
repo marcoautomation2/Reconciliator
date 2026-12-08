@@ -398,11 +398,7 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     var m= quoted.matcher(exec);
     return m.matches() ? m.group(1).replaceAll("\\\\(.)", "$1") : exec.split(" ")[0];
   }
-  private static List<Extension> extensionsOf(String type, List<Glob> globs){
-    var t= Util.lower(type);
-    if (t.startsWith(libraryTypes)){ return Extension.read(t.substring(t.indexOf('-', libraryTypes.length()) + 1)).stream().toList(); }
-    return globs.stream().filter(g -> g.type().equals(t)).flatMap(g -> g.extension().stream()).toList();
-  }
+  private static List<Extension> extensionsOf(String type, List<Glob> globs){ return globs.stream().filter(g -> g.type().equals(Util.lower(type))).flatMap(g -> g.extension().stream()).toList(); }
   private static String packageText(List<Item> items){
     return """
 <?xml version="1.0" encoding="UTF-8"?>
