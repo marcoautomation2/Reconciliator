@@ -30,15 +30,15 @@ final class MacAssociations implements Desk{
   static ToIntFunction<Path> register= MacAssociations::registerNatively;
   static Function<String,Optional<Path>> holder= MacAssociations::holderNatively;
   static List<String> reload= List.of("killall", "lsd");
-  static String launchServices= "com.apple.launchservices.secure";
+  static String launchServices= "com.apple.LaunchServices/com.apple.launchservices.secure";
   private static final String prefix= "fileassociations";
   private static final Pattern bundleName= Pattern.compile(prefix+"_([a-z]+)_[0-9a-f]{16}[.]app");
   private static final Pattern programLine= Pattern.compile("program ((?:[0-9a-f]{2})+)");
   private static final Pattern itemLine= Pattern.compile("(\\S+) (\\S+) ([0-9a-f]{16}[.]icns) ((?:[0-9a-f]{2})+)");
   private static final int cfUtf8= 0x08000100;
   private static final Path nowhere= Path.of("/");
-  public List<Objective> associations(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream().filter(i -> holds(b, i)).map(Item::objective)).toList(); }
-  private static boolean holds(Path bundle, Item i){ return holder.apply(i.objective().extension().name()).equals(Optional.of(bundle)); }
+  public List<Objective> associations(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream().filter(MacAssociations::holds).map(Item::objective)).toList(); }
+  private static boolean holds(Item i){ return holder.apply(i.objective().extension().name()).filter(h -> items(h).stream().anyMatch(x -> x.objective().equals(i.objective()))).isPresent(); }
   public byte[] icon(FamilyId f, Objective o){
     var b= bundle(f, o.program());
     return Util.content(b.resolve("Contents/Resources").resolve(items(b).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconFile()));
@@ -83,7 +83,7 @@ final class MacAssociations implements Desk{
     var inEffect= associations(f);
     var blocked= objectives.stream().filter(o -> !handlersShaped() || covered(o, objectives, inEffect) || foreign(bundle(f, o.program()))).map(Objective::extension).toList();
     var exts= objectives.stream().map(Objective::extension).toList();
-    return new Obstacles(notWritable(f, losing(f, i -> exts.contains(i.objective().extension())).keySet()), blocked);
+    return new Obstacles(notWritable(f, losing(f, i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective())).keySet()), blocked);
   }
   private static boolean foreign(Path bundle){ return Files.exists(bundle) && !Files.exists(objectivesFile(bundle)); }
   private static boolean covered(Objective o, List<Objective> objectives, List<Objective> inEffect){
@@ -127,7 +127,7 @@ final class MacAssociations implements Desk{
     var added= new LinkedHashMap<String,byte[]>();
     fresh.forEach(i -> added.put(i.iconFile(), icons.get(i.objective())));
     touched.forEach(b -> bundled(f, b, next.stream().filter(i -> bundle(f, i.objective().program()).equals(b)).toList(), added));
-    losing(f, i -> exts.contains(i.objective().extension())).forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
+    losing(f, i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective())).forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
     var chosen= new LinkedHashMap<String,String>();
     fresh.forEach(i -> chosen.put(i.type(), identifier(bundle(f, i.objective().program()))));
     choose(f, chosen);

@@ -282,7 +282,7 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
       Stream.concat(Stream.of(iconName), earlier).forEach(n -> sizes.forEach(s -> icons.put(iconFile(s, n), pngs.get(sizes.indexOf(s)))));
       next.add(new Item(o, typeOf(f, o.extension()), iconName, mimeType(f, o.extension(), iconName, globs)));
     }
-    var families= losing(i -> exts.contains(i.objective().extension()));
+    var families= losing(i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective()));
     families.put(f, next);
     var leaving= departing(families);
     var entries= objectives.stream().collect(Collectors.toMap(o -> typeOf(f, o.extension()), o -> entryFile(f, o.program()).getFileName().toString()));

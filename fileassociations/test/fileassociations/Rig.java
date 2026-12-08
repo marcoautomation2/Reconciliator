@@ -62,6 +62,7 @@ final class Rig implements AutoCloseable{
   private final ToIntFunction<Path> macRegister= MacAssociations.register;
   private final Function<String,Optional<Path>> macHolder= MacAssociations.holder;
   private final List<String> reload= MacAssociations.reload;
+  private final String launchServices= MacAssociations.launchServices;
   Rig(Path root){
     this.root = Util.of(root::toRealPath);
     FileAssociations.lockFile = this.root.resolve("fileassociations.lock");
@@ -73,6 +74,7 @@ final class Rig implements AutoCloseable{
       MacAssociations.register = b -> { registered.add(b); return 0; };
       MacAssociations.holder = this::holder;
       MacAssociations.reload = List.of("true");
+      MacAssociations.launchServices = choicesFile().toString().replaceFirst("[.]plist$", "");
       return;
     }
     variables.putAll(Map.of("XDG_DATA_HOME", path("home"), "XDG_DATA_DIRS", path("sys"), "XDG_CONFIG_HOME", path("config"), "XDG_CONFIG_DIRS", path("etc"), "XDG_CURRENT_DESKTOP", ""));
@@ -102,6 +104,7 @@ final class Rig implements AutoCloseable{
       MacAssociations.register = macRegister;
       MacAssociations.holder = macHolder;
       MacAssociations.reload = reload;
+      MacAssociations.launchServices = launchServices;
       return;
     }
     LinuxAssociations.env = env;

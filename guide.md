@@ -21,9 +21,9 @@ After a calling program has set the extension `csv`:
 - a file whose name ends with `.CSV` or `.Csv` shows the same icon;
 - a double click on such a file starts the program that the calling program chose.
 
-After the calling program has released `csv`, the files show the icon they had before, and a double click starts the program that opened them before; on Windows the desk can ask the person instead, see "Releasing".
+After the calling program has released `csv`, the files show the icon they had before; "Releasing" says which program a double click starts then.
 
-The desk asks the person no question about these changes, except on Windows after a release, see "Releasing".
+The desk asks the person no question about these changes, except on Windows after a release, see "Releasing"; on macOS this is to be checked.
 The library asks the person through the calling program, at most once for each call; see "The question".
 
 ## Adding the library to a calling program
@@ -48,8 +48,10 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 - An `Objective` is one wish made of an `Extension`, the path of a program and the path of a picture: for the files with the extension, a double click starts the program, and the screen shows an icon made from the picture. Both paths are absolute. On Linux a path can hold bytes that are not valid Unicode text; on Windows and macOS such paths are to be checked.
 
 An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows its icon for that file.
+The desk 'keeps' an Objective of a `FamilyId` when the desk has the program and the path of the picture of that Objective in effect for its extension, as the library set them under that `FamilyId`; the desk keeps an Objective also after its picture was deleted or replaced.
+The 'programs of a `FamilyId`' are the programs of the Objectives that the desk keeps for that `FamilyId`.
 To 'set' an extension is to make an Objective for that extension hold.
-To 'release' an extension is to make the Objectives for that extension stop holding, and to delete the choices for that extension that name a program of those Objectives.
+To 'release' an extension is to make the desk keep no Objective for that extension and a program of the `FamilyId`, and to delete the choices for that extension that name one of those programs.
 A 'change' is a call of `setExtensions`, `releaseExtensions` or `eradicateAll` that writes to the desk.
 
 A wrong `FamilyId` or `Extension`, such as `new Extension("CSV")`, throws an `IllegalArgumentException` at once.
@@ -86,7 +88,7 @@ Each error function receives the `FamilyId` of the call first.
 | Refused | the person answered no to the question | the Objectives of the question |
 | NotAble | the desk does not let the library make the change | the Objectives of the change, the files and folders that can not be written, and the extensions whose setting the desk does not let the library change |
 | ReservedExtension | an Objective names an extension that the library never sets: `http`, `https`, `htm`, `html`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `app`, `pkg`, `mpkg` | that Objective |
-| NoProgram | no program file is at the path of the program of an Objective | that Objective |
+| NoProgram | no program file is at the path of the program of an Objective, or that file is not executable | that Objective |
 | NoPicture | the picture of an Objective is not a file, can not be read, is neither an SVG file nor a PNG file, is a PNG file that can not be read or is not square, or can not be turned into an icon because a conversion of the calling program returned an empty `Optional` | that Objective, and what is wrong with the picture, as words that follow the path of the picture in a sentence |
 
 After any of these errors the desk is as it was before the call.
@@ -124,19 +126,20 @@ The call goes in this order:
 2. The call ends, with no change, when every Objective already holds.
 3. The call ends with NotAble when the desk does not let the library make the Objectives that do not hold yet hold.
 4. The person is asked one question about the Objectives of the list `asked` that do not hold yet. When the answer is no, the call ends with Refused, with no change.
-5. The call checks the desk again, and ends with NotAble, with no change, when the desk changed during the question so that the library can not make the change any more.
+5. The call checks the Objectives and the desk again: it ends, with no change, with NoProgram or NoPicture when a program or a picture changed during the question, and with NotAble when the desk changed so that the library can not make the change any more.
 6. The library makes every Objective of both lists that does not hold yet hold, and the desk shows the new icons.
 
 While the person is asked, other calls of the library do not wait.
-So a calling program can call `setExtensions` at every start: after a yes, later calls change nothing and ask nothing; after a no, the next call asks again.
+A calling program can call `setExtensions` at every start: after a yes, later calls change nothing and ask nothing; after a no, the next call asks again.
 An Objective of the list `silent` is made to hold with no question.
 
 One calling program can set several extensions, and one `FamilyId` can set several programs, one for each extension.
-When a `FamilyId` sets an extension that another `FamilyId` had set, the Objective of the other `FamilyId` for that extension stops holding.
-On Linux a later release by the first `FamilyId` does not make that Objective hold again; on Windows and macOS this is to be checked.
+When a `FamilyId` F2 sets for an extension an Objective that differs from the Objective that another `FamilyId` F1 had set for that extension, the desk stops keeping the Objective of F1.
+On Linux a later release of that extension by F2 does not give the extension back to F1; on Windows and macOS this is to be checked.
+When F2 sets exactly the Objective that F1 holds, the desk keeps it for both.
 
 On macOS one setting can cover several extensions, for example `jpg` and `jpeg`.
-There a call that sets only one of them ends with NotAble; a call that sets all of them to the same program and the same picture works.
+There a call that sets only one of these extensions ends with NotAble; a call that sets all of these extensions to the same program and the same picture works.
 On Linux a call can set one of them alone.
 On Windows this is to be checked.
 
@@ -164,12 +167,12 @@ The example draws SVG files with the small library JSVG; its class `Icons` also 
 
 Two rules hold for the pictures:
 
-- A conversion of the same picture gives the same bytes each time.
+- A conversion of the same picture gives the same bytes each time; otherwise each `setExtensions` finds a different icon and changes the desk again.
 - The picture stays where it is, with the same content, while the extension is set.
 
 Only `setExtensions` reads the picture again: it checks whether an Objective holds by making the icon again from the picture and comparing it with the icon that the desk keeps.
 When the picture moved or changed, the Objective does not hold for `setExtensions`, which makes it hold again with the new icon, after the question when the Objective is in the list `asked`.
-`associations`, `releaseExtensions` and `eradicateAll` do not read the picture: for them an Objective that the library set holds while the desk keeps its program and the path of its picture, so they list and release it also after its picture was deleted or replaced.
+`associations`, `releaseExtensions` and `eradicateAll` do not read the picture: they work with the Objectives that the desk keeps, also after a picture was deleted or replaced.
 The example keeps its picture in the folder of its application.
 
 ## Being started with a file
@@ -202,28 +205,31 @@ private static void opened(List<File> files, CountDownLatch arrived){
 ## Releasing: `releaseExtensions` and `eradicateAll`
 
 `releaseExtensions(familyId, extensions)` releases the extensions in the list from the programs of the `FamilyId`.
-`eradicateAll(familyId)` releases everything that the desk keeps under the `FamilyId`.
-The button "Unregister" of the example does that:
+`eradicateAll(familyId)` releases every extension of the Objectives that the desk keeps for the `FamilyId`.
+The button "Unregister" of the example calls `eradicateAll`:
 
 ```java
 static void unregister(){ fileAssociations().eradicateAll(familyId); }
 ```
 
-For each extension that `releaseExtensions` or `eradicateAll` releases, the call also deletes the choices that the person made by hand for that extension and a program of the `FamilyId`, and makes the Objectives that another `FamilyId` set for that extension and those programs stop holding, so that a double click on such a file does not start those programs any more.
-Afterwards a double click starts the program that opened those files before the first `setExtensions`.
-On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead; on macOS this is to be checked.
-`eradicateAll` ends with no change when no Objective of the `FamilyId` holds.
-`releaseExtensions` ends with no change when no double click on a file with an extension of the list starts a program of an Objective of the `FamilyId` that holds.
+For each extension that `releaseExtensions` or `eradicateAll` releases, the call also deletes the choices that the person made by hand for that extension and a program of the `FamilyId`.
+The call also releases that extension from the Objectives that another `FamilyId` set with those programs.
+Afterwards a double click on such a file starts none of those programs.
+On Linux a double click starts the program that opened those files before any `FamilyId` set the extension.
+On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead.
+On macOS this is to be checked.
+`eradicateAll` ends with no change when the desk keeps no Objective for the `FamilyId`.
+`releaseExtensions` ends with no change when no double click on a file with an extension of the list starts a program of the `FamilyId`.
 The two calls end with NotAble, with no change, in these cases:
 
 - a file or folder that they must change can not be written;
 - the desk does not let a program delete a choice the person made by hand;
 - one setting of the desk covers the released extension and other extensions that the call does not release;
-- after the release, the desk would choose by itself a program of the `FamilyId` through a setting of the system that the library can not change.
+- after the release, the desk would choose by itself a program of the `FamilyId` through a file of the system that the library can not change.
 
 ## Reading: `associations`
 
-`associations(familyId)` gives the Objectives that hold now under the `FamilyId`, ordered by extension.
+`associations(familyId)` gives the Objectives that the desk keeps for the `FamilyId`, ordered by extension.
 
 ## While the desk shows a change
 
@@ -245,7 +251,7 @@ A call that is not a change does not change the screen.
 On Linux the programs that are ended and started again show their windows and the new icons again about 2 to 4 seconds after the call.
 On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
 On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`.
-When that call of `setExtensions` comes about 8 seconds after a call of `eradicateAll`, this lasts up to about 15 seconds.
+When that call of `setExtensions` comes about 8 seconds after a call of `eradicateAll`, the earlier program can start for up to about 15 seconds.
 
 Two programs can call the library at the same moment: the calls run one after the other.
 
