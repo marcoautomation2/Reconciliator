@@ -310,7 +310,7 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     var editable= handMade.stream().filter(p -> p.getParent().equals(data("applications"))).toList();
     var chosen= choices().stream().filter(c -> c.values().stream().anyMatch(runners::containsKey)).map(Choice::key);
     var typed= Stream.concat(chosen, editable.stream().flatMap(LinuxAssociations::opens).map(Util::lower)).flatMap(t -> extensionsOf(t, globs).stream());
-    var exts= Stream.concat(current.stream().map(i -> i.objective().extension()), typed).filter(gone).distinct().sorted().toList();
+    var exts= Stream.concat(current.stream().map(i -> i.objective().extension()), typed).filter(gone).distinct().toList();
     var systemTypes= globs.stream().filter(g -> exts.stream().anyMatch(g::matches)).map(Glob::type).collect(Collectors.toUnmodifiableSet());
     Predicate<String> leaves= t -> leaving.contains(Util.lower(t)) || systemTypes.contains(Util.lower(t));
     var edits= new LinkedHashMap<Path,byte[]>();
@@ -408,7 +408,7 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     tidy();
     kde().ifPresent(k -> run.accept(List.of(k)));
   }
-  private static boolean isPackage(Path p){ return p.getParent().equals(data("mime/packages")) && familyFile.matcher(p.getFileName().toString()).matches(); }
+  private static boolean isPackage(Path p){ return p.getFileName().toString().matches(library+"_[a-z]+[.]xml"); }
   private static Optional<String> kde(){ return Optional.ofNullable(env.apply("KDE_SESSION_VERSION")).map(v -> "kbuildsycoca"+v); }
   private static void refreshed(Plan plan){
     var deleted= plan.delete().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
@@ -558,7 +558,7 @@ MimeType=%s
   }
   private static List<Path> mimeDirs(){ return dataRoots().stream().map(d -> d.resolve("mime")).toList(); }
   private static List<Path> dataRoots(){ return Util.<Path>push(List.of(dataHome()), dataDirs()); }
-  private static Stream<String> split(String types){ return Stream.of(types.split(";")).map(String::strip).filter(s -> !s.isEmpty()); }
+  private static Stream<String> split(String types){ return Stream.of(types.split(";")).filter(s -> !s.isEmpty()); }
   private static List<Path> listed(Path dir, String suffix){ return Util.entries(dir).stream().filter(p -> p.getFileName().toString().endsWith(suffix) && Files.isRegularFile(p)).toList(); }
   private static boolean decodable(Path file){
     try{ StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(Util.content(file))); return true; }
@@ -592,12 +592,12 @@ MimeType=%s
     var v= env.apply(name);
     if (v == null){ return fallback; }
     var res= Path.of(v);
-    return res.isAbsolute() ? res.normalize() : fallback;
+    return res.isAbsolute() ? res : fallback;
   }
   private static List<Path> dirs(String name, List<Path> fallback){
     var v= env.apply(name);
     if (v == null || v.isBlank()){ return fallback; }
-    return Stream.of(v.split(":")).map(Path::of).filter(Path::isAbsolute).map(Path::normalize).toList();
+    return Stream.of(v.split(":")).map(Path::of).filter(Path::isAbsolute).toList();
   }
   private static List<String> indexed(String type){
     return Util.lines(data("applications/mimeinfo.cache")).stream().filter(l -> l.startsWith(type+"=")).flatMap(l -> split(l.substring(type.length() + 1))).toList();
@@ -616,7 +616,7 @@ MimeType=%s
       var left= eq < 0 ? List.<String>of() : split(l.substring(eq + 1)).filter(n -> !names.contains(n)).toList();
       if (!left.isEmpty()){ byType.put(l.substring(0, eq), new ArrayList<>(left)); }
     }
-    (ownIndex ? all : redone).forEach(f -> opens(f).distinct().forEach(t -> byType.computeIfAbsent(t, _ -> new ArrayList<>()).add(f.getFileName().toString())));
+    (ownIndex ? all : redone).forEach(f -> opens(f).forEach(t -> byType.computeIfAbsent(t, _ -> new ArrayList<>()).add(f.getFileName().toString())));
     if (!Files.exists(cache)){ recorded("index"); }
     Util.write(cache, byType.entrySet().stream().map(e -> e.getKey()+"="+String.join(";", e.getValue())+";\n").collect(Collectors.joining("", "[MIME Cache]\n", "")));
   }
