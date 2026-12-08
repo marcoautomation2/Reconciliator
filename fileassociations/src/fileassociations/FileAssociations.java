@@ -8,9 +8,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -72,18 +74,23 @@ public record FileAssociations(
   }
   public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
     distinct(extensions);
-    locked(() -> released(familyId, extensions::contains));
+    locked(() -> released(familyId, extensions::contains, programs -> opened(extensions, programs)));
   }
-  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true)); }
-  private void released(FamilyId familyId, Predicate<Extension> gone){
-    var programs= associations(familyId).stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
-    var leaving= desk.families().stream().flatMap(g -> associations(g).stream()).filter(o -> gone.test(o.extension()) && programs.contains(o.program())).distinct().sorted(Comparator.comparing(Objective::extension)).toList();
-    if (leaving.isEmpty()){ return; }
+  private static boolean opened(List<Extension> extensions, Set<Path> programs){ return extensions.stream().map(desk::opener).flatMap(Optional::stream).anyMatch(programs::contains); }
+  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true, _ -> true)); }
+  private void released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> opened){
+    var inEffect= associations(familyId);
+    var programs= inEffect.stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
+    if (programs.isEmpty() || !opened.test(programs)){ return; }
     var obstacles= desk.obstaclesToRelease(familyId, gone, programs);
-    if (!obstacles.none()){ throw notAble.of(familyId, leaving, obstacles.notWritable(), obstacles.blocked()); }
+    if (!obstacles.none()){ throw notAble.of(familyId, inEffect.stream().filter(o -> gone.test(o.extension())).toList(), obstacles.notWritable(), obstacles.blocked()); }
     desk.release(familyId, gone, programs);
   }
-  public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(o -> runnable(o.program())).sorted(Comparator.comparing(Objective::extension)).toList(); }
+  public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(this::inEffect).map(Desk.Kept::objective).sorted(Comparator.comparing(Objective::extension)).toList(); }
+  private boolean inEffect(Desk.Kept k){
+    var picture= k.objective().picture();
+    return runnable(k.objective().program()) && Images.wrong(picture).isEmpty() && desk.madeIcon(picture, this).filter(i -> Arrays.equals(i, k.icon())).isPresent();
+  }
   private static void distinct(List<Extension> extensions){
     var twice= extensions.stream().filter(e -> extensions.indexOf(e) != extensions.lastIndexOf(e)).findFirst();
     twice.ifPresent(e -> { throw new IllegalArgumentException("The extension \""+e.name()+"\" is twice in the Objectives or the Extensions of one call: a call names each extension at most once."); });

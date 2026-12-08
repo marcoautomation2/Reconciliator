@@ -33,6 +33,11 @@ final class ImagesTest{
       assertEquals(List.of(size, size, Color.red.getRGB()), List.of(png.getWidth(), png.getHeight(), png.getRGB(size / 2, size / 2)));
     }
   }
+  @Test void makingAnIconTwiceGivesTheSameBytes(){
+    var picture= rig.picture(0x00ff00);
+    assertArrayEquals(Images.png(rig.fa(true), picture, 48).orElseThrow(), Images.png(rig.fa(true), picture, 48).orElseThrow());
+    assertArrayEquals(Images.icns(rig.fa(true), picture).orElseThrow(), Images.icns(rig.fa(true), picture).orElseThrow());
+  }
   @Test void anSvgPictureAndAnIcoAreMadeByTheLambdasOfTheCaller(){
     var svg= rig.svg(0x0000ff);
     var png= rig.picture(0x0000ff);

@@ -47,10 +47,9 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 - An `Extension` is an extension as above: 1 to 14 lowercase letters and digits. `new Extension("csv")`.
 - An `Objective` is one wish made of an `Extension`, the path of a program and the path of a picture: for the files with the extension, a double click starts the program, and the screen shows an icon made from the picture. Both paths are absolute. On Linux a path can hold bytes that are not valid Unicode text; on Windows and macOS such paths are to be checked.
 
-An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows, for that file, the icon that the library made from its picture when it set the extension.
+An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows its icon for that file.
 To 'set' an extension is to make an Objective for that extension hold.
-The 'programs of a `FamilyId`' are the programs of the Objectives of that `FamilyId` that hold.
-To 'release' an extension is to make the Objectives for that extension and the programs of a `FamilyId` stop holding, and to delete the choices for that extension that name one of those programs.
+To 'release' an extension is to make the Objectives for that extension stop holding, and to delete the choices for that extension that name a program of those Objectives.
 A 'change' is a call of `setExtensions`, `releaseExtensions` or `eradicateAll` that writes to the desk.
 
 A wrong `FamilyId` or `Extension`, such as `new Extension("CSV")`, throws an `IllegalArgumentException` at once.
@@ -163,9 +162,13 @@ public static Optional<byte[]> pngToIco(Path png, List<Integer> sizes){
 The library asks for the sizes it needs.
 The example draws SVG files with the small library JSVG; its class `Icons` also writes the Windows icon files.
 
-The library makes the icon when it sets the extension, and the desk keeps that icon.
-Afterwards the library does not read the picture again: when the picture is replaced or deleted, the Objective still holds, with the earlier icon.
-A later `setExtensions` with the same Objective asks nothing and changes nothing; when the picture was deleted or can not be read, that `setExtensions` ends with NoPicture.
+Two rules hold for the pictures:
+
+- A conversion of the same picture gives the same bytes each time.
+- The picture stays where it is, with the same content, while the extension is set.
+
+The library checks whether an Objective holds by making the icon again from the picture and comparing it with the icon that the desk keeps.
+When the picture moved or changed, the Objective does not hold, and the next `setExtensions` makes it hold again, after the question when the Objective is in the list `asked`.
 The example keeps its picture in the folder of its application.
 
 ## Being started with a file
@@ -198,7 +201,7 @@ private static void opened(List<File> files, CountDownLatch arrived){
 ## Releasing: `releaseExtensions` and `eradicateAll`
 
 `releaseExtensions(familyId, extensions)` releases the extensions in the list from the programs of the `FamilyId`.
-`eradicateAll(familyId)` releases every extension of the Objectives of the `FamilyId` that hold.
+`eradicateAll(familyId)` releases everything that the desk keeps under the `FamilyId`.
 The button "Unregister" of the example does that:
 
 ```java
@@ -209,8 +212,7 @@ For each extension that `releaseExtensions` or `eradicateAll` releases, the call
 Afterwards a double click starts the program that opened those files before the first `setExtensions`.
 On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead; on macOS this is to be checked.
 `eradicateAll` ends with no change when no Objective of the `FamilyId` holds.
-`releaseExtensions` ends with no change when no Objective of any `FamilyId` holds for an extension of the list and a program of the `FamilyId`.
-A picture that was deleted or replaced does not stop a release.
+`releaseExtensions` ends with no change when no double click on a file with an extension of the list starts a program of an Objective of the `FamilyId` that holds.
 The two calls end with NotAble, with no change, in these cases:
 
 - a file or folder that they must change can not be written;

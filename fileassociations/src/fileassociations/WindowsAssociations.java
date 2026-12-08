@@ -44,12 +44,12 @@ final class WindowsAssociations implements Desk{
   private static final Pattern command= Pattern.compile("\"([^\"<>|?*]*)\".*|([^ \"<>|?*]+)(?: .*)?");
   private static final Pattern progIdName= Pattern.compile("([a-z]+)[.]([a-z0-9]+)");
   static Runnable notifyShell= WindowsAssociations::notifyShellOfChange;
-  public List<Objective> associations(FamilyId f){ return declared(f).stream().filter(WindowsAssociations::inEffect).map(Item::objective).toList(); }
+  public List<Kept> associations(FamilyId f){ return declared(f).stream().filter(WindowsAssociations::inEffect).map(i -> new Kept(i.objective(), Util.content(i.iconFile()))).toList(); }
   private static boolean inEffect(Item i){
     var command= value(classes+i.progId()+"\\shell\\open\\command", "").equals(Optional.of(openCommand(i.objective().program())));
-    return choice(dotted(i.objective().extension())).equals(Optional.of(i.progId())) && command && Files.isRegularFile(i.iconFile());
+    return choice(dotted(i.objective().extension())).equals(Optional.of(i.progId())) && command;
   }
-  static Optional<String> choice(String ext){ return userChoices(ext).flatMap(k -> progIdIn(k).stream()).findFirst().or(() -> value("HKEY_CLASSES_ROOT\\"+ext, "")); }
+  private static Optional<String> choice(String ext){ return userChoices(ext).flatMap(k -> progIdIn(k).stream()).findFirst().or(() -> value("HKEY_CLASSES_ROOT\\"+ext, "")); }
   private static Optional<String> progIdIn(String userChoice){ return value(userChoice.endsWith("Latest") ? userChoice+"\\ProgId" : userChoice, "ProgId"); }
   private static List<Item> declared(FamilyId f){
     var res= new ArrayList<Item>();
@@ -73,8 +73,8 @@ final class WindowsAssociations implements Desk{
   private static Extension extensionAt(String key){ return Extension.read(key.substring(fileExts.length() + 1, key.indexOf('\\', fileExts.length()))).orElseThrow(); }
   private static Optional<Path> programOf(String progId){ return value(classes+progId+"\\shell\\open\\command", "").map(opened::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1))); }
   public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return Images.ico(fa, picture); }
-  public List<FamilyId> families(){ return libraryProgIds().stream().map(k -> FamilyId.read(Util.lower(k.substring(0, k.indexOf('.'))))).flatMap(Optional::stream).distinct().toList(); }
-  static Optional<Path> runs(String key){ return value(key+"\\shell\\open\\command", "").map(command::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1) != null ? m.group(1) : m.group(2))); }
+  public Optional<Path> opener(Extension e){ return choice(dotted(e)).flatMap(p -> runs("HKEY_CLASSES_ROOT\\"+p)); }
+  private static Optional<Path> runs(String key){ return value(key+"\\shell\\open\\command", "").map(command::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1) != null ? m.group(1) : m.group(2))); }
   public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var blocked= objectives.stream().map(Objective::extension).filter(e -> !ableToChange(f, e)).toList();
     return new Obstacles(Stream.of(own()).filter(p -> !Util.changeable(p)).toList(), blocked);
