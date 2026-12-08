@@ -675,6 +675,35 @@ X-FileAssociations-Picture-fassoctwo=%s
     var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
     assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
   }
+  @Test void eachSettingThatANudgeFlipsEndsAtTheValueOfThePerson(){
+    var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
+    var fakes= """
+      D='%s'
+      path(){ case "$1" in org.gtk.gtk4.Settings.FileChooser) echo /org/gtk/gtk4/settings/file-chooser/;; org.gtk.Settings.FileChooser) echo /org/gtk/settings/file-chooser/;; org.mate.caja.preferences) echo /org/mate/caja/preferences/;; io.elementary.files.preferences) echo /io/elementary/files/preferences/;; *) return 1;; esac; }
+      fallback(){ case "$1 $2" in "io.elementary.files.preferences show-local-thumbnails") echo true;; *" show-hidden"|*" show-backup-files") echo false;; *) return 1;; esac; }
+      stored(){ echo "$D/$(echo "$1" | tr / _)"; }
+      gsettings(){
+        case "$1" in
+          list-schemas) for s in org.gtk.gtk4.Settings.FileChooser org.gtk.Settings.FileChooser org.mate.caja.preferences io.elementary.files.preferences; do echo "$s $(path $s)"; done;;
+          get) fallback "$2" "$3" >/dev/null || return 1; f=$(stored "$(path "$2")$3"); if [ -f "$f" ]; then cat "$f"; else fallback "$2" "$3"; fi;;
+          set) echo "$4" > "$(stored "$(path "$2")$3")";;
+          reset) rm -f "$(stored "$(path "$2")$3")";;
+        esac
+      }
+      dconf(){ f=$(stored "$2"); [ -f "$f" ] && cat "$f"; }
+      idle(){ :; }; sleep(){ :; }
+      mkdir "$D/bin"; printf '#!/bin/sh\n' > "$D/bin/dbus-send"; chmod +x "$D/bin/dbus-send"; PATH="$D/bin:$PATH"
+      """;
+    var keys= List.of("org.gtk.gtk4.Settings.FileChooser show-hidden", "org.gtk.Settings.FileChooser show-hidden", "org.mate.caja.preferences show-backup-files", "io.elementary.files.preferences show-local-thumbnails");
+    var report= String.join("", keys.stream().map(k -> "set -- "+k+"; echo \"$(gsettings get $1 $2) $([ -f \"$(stored \"$(path $1)$2\")\" ] && echo set || echo unset)\"\n").toList());
+    for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n")){
+      var dir= Util.of(() -> Files.createTempDirectory(rig.root, "dconf"));
+      var script= functions+"\n"+fakes.formatted(dir)+start+report+"nudge >/dev/null\n"+report;
+      var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
+      var lines= new String(Util.of(() -> p.getInputStream().readAllBytes())).lines().toList();
+      assertEquals(lines.subList(0, 4), lines.subList(4, 8));
+    }
+  }
   @Test void typeNamesInUppercaseInTheGlobsAndInTheChoicesAreTheSameTypes(){
     Util.write(rig.root.resolve("sys/mime/globs2"), "50:Text/X-FassocOne:*.fassocone\n");
     var list= rig.root.resolve("config/mimeapps.list");
