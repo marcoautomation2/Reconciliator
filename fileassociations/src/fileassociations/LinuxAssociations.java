@@ -254,20 +254,21 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
   private static Optional<Path> program(Path entry){ return marked(entry) ? programOf(Util.lines(entry)) : runs(entry); }
   private static Optional<Path> programOf(List<String> text){ return text.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().flatMap(m -> Util.unhex(m.group(1))); }
   public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){ return obstacles(commitPlan(f, objectives, fa)); }
-  public Obstacles obstaclesToRelease(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ return obstacles(releasePlan(f, gone, programs)); }
   private static Obstacles obstacles(Plan plan){
     var fixed= Stream.of(data("mime"), data("mime/application"), data("applications/mimeinfo.cache"), madeFile());
     var changed= Stream.concat(plan.write().keySet().stream(), plan.delete().stream()).flatMap(p -> Stream.of(p, p.getParent()));
-    var notWritable= Stream.concat(fixed, changed).distinct().filter(p -> !Util.changeable(p));
-    var undecodable= Stream.concat(choiceFiles().stream(), Stream.of(data("applications/mimeinfo.cache"))).filter(p -> Files.isRegularFile(p) && !decodable(p));
+    var notWritable= Stream.concat(fixed, changed).filter(p -> !Util.changeable(p));
+    var undecodable= Stream.concat(choiceFiles().stream(), Stream.of(data("applications/mimeinfo.cache"))).filter(p -> !decodable(p));
     return new Obstacles(Stream.concat(notWritable, undecodable).distinct().toList(), plan.blocked());
   }
-  public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){ changed(commitPlan(f, objectives, fa)); }
-  public void release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ changed(releasePlan(f, gone, programs)); }
-  private static void changed(Plan plan){
-    var kde= kde();
-    applied(plan, kde);
+  public Obstacles commit(FamilyId f, List<Objective> objectives, FileAssociations fa){ return changed(commitPlan(f, objectives, fa)); }
+  public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ return changed(releasePlan(f, gone, programs)); }
+  private static Obstacles changed(Plan plan){
+    var res= obstacles(plan);
+    if (!res.none()){ return res; }
+    applied(plan);
     refreshed(plan);
+    return res;
   }
   private static Plan commitPlan(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var current= declared(f);
@@ -355,7 +356,7 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
   }
   private static List<FamilyId> families(){
     var names= Stream.of(data("mime/packages"), data("applications")).flatMap(d -> Util.entries(d).stream()).map(p -> familyFile.matcher(p.getFileName().toString()));
-    return names.filter(Matcher::matches).map(m -> m.group(1)).distinct().flatMap(n -> FamilyId.read(n).stream()).toList();
+    return names.filter(Matcher::matches).map(m -> m.group(1)).flatMap(n -> FamilyId.read(n).stream()).toList();
   }
   private static Plan plan(Map<FamilyId,List<Item>> families, Map<Path,byte[]> icons, Map<Path,byte[]> edits, List<Extension> blocked){
     var wanted= new LinkedHashMap<Path,byte[]>(icons);
@@ -370,28 +371,28 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     var next= items.stream().sorted(Comparator.comparing(i -> i.objective().extension())).toList();
     var res= new LinkedHashMap<Path,byte[]>();
     if (!next.isEmpty()){ res.put(packageFile(f), Util.utf8(packageText(next))); }
-    for (var p : next.stream().map(i -> i.objective().program()).distinct().toList()){
+    for (var p : next.stream().map(i -> i.objective().program()).toList()){
       res.put(entryFile(f, p), Util.utf8(entry(f, p, next)));
       res.put(launcher(f, p), launcherText(p));
     }
     return res;
   }
-  private static void applied(Plan plan, Optional<String> kde){
+  private static void applied(Plan plan){
     plan.delete().forEach(p -> Util.ofV(() -> Files.delete(p)));
     var packaged= Stream.concat(plan.write().keySet().stream(), Util.entries(data("mime/packages")).stream()).anyMatch(LinuxAssociations::isPackage);
     plan.write().keySet().forEach(p -> folder(p.getParent()));
     if (packaged && !Files.exists(data("mime/mime.cache"))){
-      recorded("database", true);
+      recorded("database");
       run.accept(List.of("update-mime-database", data("mime").toString()));
     }
-    if (packaged && !Files.isDirectory(data("mime/application"))){ recorded("mime/application", true); }
+    if (packaged && !Files.isDirectory(data("mime/application"))){ recorded("mime/application"); }
     plan.write().forEach(Util::write);
     plan.write().keySet().stream().filter(p -> p.getParent().equals(own())).forEach(p -> Util.ofV(() -> Files.setPosixFilePermissions(p, PosixFilePermissions.fromString("rwx------"))));
     var touched= Stream.concat(plan.write().keySet().stream(), plan.delete().stream()).filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
     run.accept(List.of("update-mime-database", data("mime").toString()));
-    reindexed(data("applications"), touched);
+    reindexed(touched);
     tidy();
-    kde.ifPresent(k -> run.accept(List.of(k)));
+    kde().ifPresent(k -> run.accept(List.of(k)));
   }
   private static boolean isPackage(Path p){ return p.getParent().equals(data("mime/packages")) && familyFile.matcher(p.getFileName().toString()).matches(); }
   private static Optional<String> kde(){ return Optional.ofNullable(env.apply("KDE_SESSION_VERSION")).map(v -> "kbuildsycoca"+v); }
@@ -482,20 +483,17 @@ if [ -n "$1" ]; then sleep 30; forget "$1"; fi
     return Util.lines(entry).stream().filter(l -> l.startsWith("MimeType=")).findFirst().stream().flatMap(l -> split(l.substring("MimeType=".length())));
   }
   private static Path madeFile(){ return own().resolve("made.txt"); }
-  private static void recorded(String what, boolean now){
+  private static void recorded(String what){
     folder(own());
-    var all= new ArrayList<>(Util.lines(madeFile()));
-    if (now == all.contains(what)){ return; }
-    if (now){ all.add(what); }
-    else{ all.remove(what); }
-    Util.write(madeFile(), Util.join(all, "", "\n", "\n"));
+    var all= Util.lines(madeFile());
+    if (!all.contains(what)){ Util.write(madeFile(), Util.join(Util.push(all, what), "", "\n", "\n")); }
   }
   private static void folder(Path dir){
     if (Files.isDirectory(dir)){ return; }
     if (dir.equals(dataHome())){ Util.ofV(() -> Files.createDirectories(dir)); return; }
     folder(dir.getParent());
     Util.ofV(() -> Files.createDirectory(dir));
-    recorded(dataHome().relativize(dir).toString(), true);
+    recorded(dataHome().relativize(dir).toString());
   }
   private static void tidy(){
     if (listed(data("applications"), ".desktop").stream().anyMatch(LinuxAssociations::marked)){ return; }
@@ -541,7 +539,8 @@ MimeType=%s
   private static String execArg(String s){
     return ("\""+s.replaceAll("[\"`$\\\\]", "\\\\$0")+"\"").replace("%", "%%").replace("\\", "\\\\");
   }
-  private static List<Path> mimeDirs(){ return Util.<Path>push(List.of(dataHome()), dataDirs()).stream().map(d -> d.resolve("mime")).toList(); }
+  private static List<Path> mimeDirs(){ return dataRoots().stream().map(d -> d.resolve("mime")).toList(); }
+  private static List<Path> dataRoots(){ return Util.<Path>push(List.of(dataHome()), dataDirs()); }
   private static Stream<String> split(String types){ return Stream.of(types.split(";")).map(String::strip).filter(s -> !s.isEmpty()); }
   private static List<Path> listed(Path dir, String suffix){ return Util.entries(dir).stream().filter(p -> p.getFileName().toString().endsWith(suffix) && Files.isRegularFile(p)).toList(); }
   private static boolean decodable(Path file){
@@ -553,7 +552,7 @@ MimeType=%s
   private static Path userHome(){ return Path.of(System.getProperty("user.home")); }
   private static List<Path> dataDirs(){ return dirs("XDG_DATA_DIRS", List.of(Path.of("/usr/local/share"), Path.of("/usr/share"))); }
   private static List<Path> configDirs(){ return dirs("XDG_CONFIG_DIRS", List.of(Path.of("/etc/xdg"))); }
-  private static List<Path> appDirs(){ return Util.<Path>push(List.of(dataHome()), dataDirs()).stream().map(d -> d.resolve("applications")).toList(); }
+  private static List<Path> appDirs(){ return dataRoots().stream().map(d -> d.resolve("applications")).toList(); }
   private static List<String> listNames(){
     var desktops= Stream.of(Objects.requireNonNullElse(env.apply("XDG_CURRENT_DESKTOP"), "").split(":"));
     return Util.push(desktops.map(de -> Util.lower(de)+"-mimeapps.list").toList(), "mimeapps.list");
@@ -586,13 +585,14 @@ MimeType=%s
   private static List<String> indexed(String type){
     return Util.lines(data("applications/mimeinfo.cache")).stream().filter(l -> l.startsWith(type+"=")).flatMap(l -> split(l.substring(type.length() + 1))).toList();
   }
-  private static void reindexed(Path dir, List<String> touched){
+  private static void reindexed(List<String> touched){
+    var dir= data("applications");
     var all= listed(dir, ".desktop");
     var redone= all.stream().filter(f -> marked(f) || touched.contains(f.getFileName().toString())).toList();
     var names= Stream.concat(redone.stream().map(f -> f.getFileName().toString()), touched.stream()).collect(Collectors.toUnmodifiableSet());
     var cache= dir.resolve("mimeinfo.cache");
     var ownIndex= Util.lines(madeFile()).contains("index") || !Files.exists(cache);
-    if (ownIndex && all.stream().noneMatch(LinuxAssociations::marked)){ Util.ofV(() -> Files.deleteIfExists(cache)); recorded("index", false); return; }
+    if (ownIndex && all.stream().noneMatch(LinuxAssociations::marked)){ Util.ofV(() -> Files.deleteIfExists(cache)); return; }
     var byType= new TreeMap<String,ArrayList<String>>();
     for (var l : ownIndex ? List.<String>of() : Util.lines(cache)){
       var eq= l.indexOf('=');
@@ -600,7 +600,7 @@ MimeType=%s
       if (!left.isEmpty()){ byType.put(l.substring(0, eq), new ArrayList<>(left)); }
     }
     (ownIndex ? all : redone).forEach(f -> opens(f).distinct().forEach(t -> byType.computeIfAbsent(t, _ -> new ArrayList<>()).add(f.getFileName().toString())));
-    if (!Files.exists(cache)){ recorded("index", true); }
+    if (!Files.exists(cache)){ recorded("index"); }
     Util.write(cache, byType.entrySet().stream().map(e -> e.getKey()+"="+String.join(";", e.getValue())+";\n").collect(Collectors.joining("", "[MIME Cache]\n", "")));
   }
 }

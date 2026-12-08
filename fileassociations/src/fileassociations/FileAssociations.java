@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -44,33 +45,38 @@ public record FileAssociations(
   public void setExtensions(FamilyId familyId, List<Objective> silent, List<Objective> asked){
     var all= Util.push(silent, asked);
     distinct(all.stream().map(Objective::extension).toList());
-    var todo= new ArrayList<Objective>();
-    locked(() -> todo.addAll(checked(familyId, all)));
+    var todo= locked(() -> checked(familyId, all));
     if (todo.isEmpty()){ return; }
     var question= asked.stream().filter(todo::contains).toList();
     if (!question.isEmpty() && !ask.test(question)){ throw refused.of(familyId, question); }
     locked(() -> committed(familyId, todo));
   }
-  private void committed(FamilyId familyId, List<Objective> objectives){
-    var todo= checked(familyId, objectives);
-    if (!todo.isEmpty()){ desk.commit(familyId, todo, this); }
-  }
   private List<Objective> checked(FamilyId familyId, List<Objective> objectives){
-    objectives.stream().filter(o -> reservedExtensions.contains(o.extension())).findFirst().ifPresent(o -> { throw reservedExtension.of(familyId, o); });
-    objectives.stream().filter(o -> !runnable(o.program())).findFirst().ifPresent(o -> { throw noProgram.of(familyId, o); });
-    objectives.forEach(o -> wrong(o.picture()).ifPresent(w -> { throw noPicture.of(familyId, o, w); }));
-    var kept= desk.associations(familyId);
-    var todo= objectives.stream().filter(o -> !kept.contains(o) || !shown(familyId, o)).toList();
-    if (!todo.isEmpty()){ able(familyId, todo); }
+    var todo= todo(familyId, objectives);
+    if (!todo.isEmpty()){ able(familyId, todo, desk.obstacles(familyId, todo, this)); }
     return todo;
   }
-  private static boolean runnable(Path program){ return Files.isRegularFile(program) && Files.isExecutable(program); }
-  private void able(FamilyId familyId, List<Objective> todo){
-    var obstacles= desk.obstacles(familyId, todo, this);
-    if (!obstacles.none()){ throw notAble.of(familyId, todo, obstacles.notWritable(), obstacles.blocked()); }
+  private List<Objective> committed(FamilyId familyId, List<Objective> objectives){
+    var todo= todo(familyId, objectives);
+    if (!todo.isEmpty()){ able(familyId, todo, desk.commit(familyId, todo, this)); }
+    return todo;
   }
-  private Optional<String> wrong(Path picture){
-    return Images.wrong(picture).or(() -> Optional.of("can not be turned into an icon").filter(_ -> desk.madeIcon(picture, this).isEmpty()));
+  private List<Objective> todo(FamilyId familyId, List<Objective> objectives){
+    objectives.stream().filter(o -> reservedExtensions.contains(o.extension())).findFirst().ifPresent(o -> { throw reservedExtension.of(familyId, o); });
+    objectives.stream().filter(o -> !runnable(o.program())).findFirst().ifPresent(o -> { throw noProgram.of(familyId, o); });
+    var kept= desk.associations(familyId);
+    var todo= new ArrayList<Objective>();
+    for (var o : objectives){
+      var wrong= Images.wrong(o.picture());
+      var icon= wrong.isPresent() ? Optional.<byte[]>empty() : desk.madeIcon(o.picture(), this);
+      if (icon.isEmpty()){ throw noPicture.of(familyId, o, wrong.orElse("can not be turned into an icon")); }
+      if (!kept.contains(o) || !Arrays.equals(icon.get(), desk.icon(familyId, o))){ todo.add(o); }
+    }
+    return List.copyOf(todo);
+  }
+  private static boolean runnable(Path program){ return Files.isRegularFile(program) && Files.isExecutable(program); }
+  private void able(FamilyId familyId, List<Objective> objectives, Desk.Obstacles obstacles){
+    if (!obstacles.none()){ throw notAble.of(familyId, objectives, obstacles.notWritable(), obstacles.blocked()); }
   }
   public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
     distinct(extensions);
@@ -78,23 +84,20 @@ public record FileAssociations(
   }
   private static boolean opened(List<Extension> extensions, Set<Path> programs){ return extensions.stream().map(desk::opener).flatMap(Optional::stream).anyMatch(programs::contains); }
   public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, _ -> true, _ -> true)); }
-  private void released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> opened){
-    var inEffect= associations(familyId);
-    var programs= inEffect.stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
-    if (programs.isEmpty() || !opened.test(programs)){ return; }
-    var obstacles= desk.obstaclesToRelease(familyId, gone, programs);
-    if (!obstacles.none()){ throw notAble.of(familyId, inEffect.stream().filter(o -> gone.test(o.extension())).toList(), obstacles.notWritable(), obstacles.blocked()); }
-    desk.release(familyId, gone, programs);
+  private Set<Path> released(FamilyId familyId, Predicate<Extension> gone, Predicate<Set<Path>> opened){
+    var kept= associations(familyId);
+    var programs= kept.stream().map(Objective::program).collect(Collectors.toUnmodifiableSet());
+    if (!programs.isEmpty() && opened.test(programs)){ able(familyId, kept.stream().filter(o -> gone.test(o.extension())).toList(), desk.release(familyId, gone, programs)); }
+    return programs;
   }
   public List<Objective> associations(FamilyId familyId){ return desk.associations(familyId).stream().filter(o -> runnable(o.program())).sorted(Comparator.comparing(Objective::extension)).toList(); }
-  private boolean shown(FamilyId familyId, Objective o){ return desk.madeIcon(o.picture(), this).filter(i -> Arrays.equals(i, desk.icon(familyId, o))).isPresent(); }
   private static void distinct(List<Extension> extensions){
     var twice= extensions.stream().filter(e -> extensions.indexOf(e) != extensions.lastIndexOf(e)).findFirst();
     twice.ifPresent(e -> { throw new IllegalArgumentException("The extension \""+e.name()+"\" is twice in the Objectives or the Extensions of one call: a call names each extension at most once."); });
   }
-  static void locked(Runnable body){
+  static <T> T locked(Supplier<T> body){
     synchronized (monitor){
-      try (var ch= FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE); var _= ch.lock()){ body.run(); }
+      try (var ch= FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE); var _= ch.lock()){ return body.get(); }
       catch (IOException e){ throw new UncheckedIOException(e); }
     }
   }

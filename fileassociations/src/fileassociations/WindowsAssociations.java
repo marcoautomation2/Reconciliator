@@ -87,7 +87,17 @@ final class WindowsAssociations implements Desk{
     return !foreign && keys && plain(ext) && userChoices(ext).flatMap(k -> tree(k).stream()).allMatch(WindowsAssociations::deletable);
   }
   private static boolean plain(String ext){ return type(classes+ext, "").filter(t -> t != regSz).isEmpty(); }
-  public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
+  public Obstacles commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
+    var res= obstacles(f, objectives, fa);
+    if (res.none()){ committed(f, objectives, fa); }
+    return res;
+  }
+  public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+    var res= releaseObstacles(f, gone, programs);
+    if (res.none()){ released(f, gone, programs); }
+    return res;
+  }
+  private void committed(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var icos= new LinkedHashMap<Objective,byte[]>();
     objectives.forEach(o -> icos.put(o, Images.ico(fa, o.picture()).orElseThrow()));
     for (var o : objectives){
@@ -116,7 +126,7 @@ final class WindowsAssociations implements Desk{
     previous.ifPresent(p -> res.add(new Entry(classes+progId, previousValue, p)));
     return List.copyOf(res);
   }
-  public Obstacles obstaclesToRelease(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+  private static Obstacles releaseObstacles(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var mine= mine(f, gone, programs);
     var chosen= chosen(gone, choiceNames(mine, programs));
     var listed= openedWith(gone, programs).stream().map(Entry::key);
@@ -130,7 +140,7 @@ final class WindowsAssociations implements Desk{
     var deletedKeys= Stream.concat(mine.stream().filter(p -> extensionOf(p).equals(e)).map(p -> classes+p), chosen.stream().filter(k -> Util.lower(k).startsWith(Util.lower(fileExts+ext+"\\")))).flatMap(k -> tree(k).stream());
     return keys && plain(ext) && deletedKeys.allMatch(WindowsAssociations::deletable);
   }
-  public void release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+  private void released(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var mine= mine(f, gone, programs);
     chosen(gone, choiceNames(mine, programs)).forEach(WindowsAssociations::deleteKey);
     openedWith(gone, programs).forEach(v -> deleteValue(v.key(), v.name()));

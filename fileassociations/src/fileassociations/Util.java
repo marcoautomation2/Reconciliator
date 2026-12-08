@@ -106,7 +106,7 @@ final class Util{
   }
   static void write(Path file, String content){ write(file, utf8(content)); }
   static void write(Path file, byte[] content){
-    var target= Files.exists(file) ? of(file::toRealPath) : file.toAbsolutePath();
+    var target= Files.exists(file) ? of(file::toRealPath) : file;
     ofV(() -> Files.createDirectories(target.getParent()));
     var next= of(() -> Files.createTempFile(target.getParent(), target.getFileName().toString(), ".fileassociations"));
     ofV(() -> Files.write(next, content));

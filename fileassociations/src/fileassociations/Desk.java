@@ -15,7 +15,6 @@ interface Desk{
   Optional<byte[]> madeIcon(Path picture, FileAssociations fa);
   Optional<Path> opener(Extension extension);
   Obstacles obstacles(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
-  void commit(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
-  Obstacles obstaclesToRelease(FamilyId familyId, Predicate<Extension> gone, Set<Path> programs);
-  void release(FamilyId familyId, Predicate<Extension> gone, Set<Path> programs);
+  Obstacles commit(FamilyId familyId, List<Objective> objectives, FileAssociations fa);
+  Obstacles release(FamilyId familyId, Predicate<Extension> gone, Set<Path> programs);
 }

@@ -92,7 +92,7 @@ final class MacAssociations implements Desk{
     return type.map(t -> otherTags(t, o.extension())).orElse(List.of()).stream().anyMatch(t -> !set.contains(t));
   }
   private static List<String> otherTags(String type, Extension e){ return tags.apply(type).stream().map(Util::lower).filter(t -> !t.equals(e.name())).toList(); }
-  public Obstacles obstaclesToRelease(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+  private static Obstacles releaseObstacles(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var changed= changed(f, gone, programs);
     var leaving= leaving(changed);
     var types= leaving.stream().map(Item::type).toList();
@@ -116,7 +116,17 @@ final class MacAssociations implements Desk{
     return Stream.concat(places.filter(p -> !Util.changeable(p)), unreadable).distinct().toList();
   }
   private static Optional<SystemType> systemType(Extension e){ return systemTypes.apply(e.name()).stream().filter(d -> !d.bundle().startsWith(own())).findFirst(); }
-  public void commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
+  public Obstacles commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
+    var res= obstacles(f, objectives, fa);
+    if (res.none()){ committed(f, objectives, fa); }
+    return res;
+  }
+  public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+    var res= releaseObstacles(f, gone, programs);
+    if (res.none()){ released(f, gone, programs); }
+    return res;
+  }
+  private void committed(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var exts= objectives.stream().map(Objective::extension).toList();
     var icons= new LinkedHashMap<Objective,byte[]>();
     objectives.forEach(o -> icons.put(o, Images.icns(fa, o.picture()).orElseThrow()));
@@ -132,7 +142,7 @@ final class MacAssociations implements Desk{
     fresh.forEach(i -> chosen.put(i.type(), identifier(bundle(f, i.objective().program()))));
     choose(f, chosen);
   }
-  public void release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+  private void released(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var changed= changed(f, gone, programs);
     var types= leaving(changed).stream().map(i -> Util.lower(i.type())).collect(Collectors.toUnmodifiableSet());
     var roles= changed.keySet().stream().map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
