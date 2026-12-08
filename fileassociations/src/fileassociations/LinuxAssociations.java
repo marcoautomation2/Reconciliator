@@ -47,9 +47,10 @@ bump(){
 flip(){
   v=$(gsettings get "$1" "$2"); case "$v" in true) o=false;; false) o=true;; *) return 0;; esac
   if implicit "$1" "$2"; then u=unset; else u=set; fi
-  gsettings set "$1" "$2" "$o"; sleep ${3:-0}; back "$1" "$2" "$v" $u
+  gsettings set "$1" "$2" "$o"; sleep ${3:-0}; back "$1" "$2" "$v" $u; flipped="$flipped$nl$1 $2 $v $u"
 }
 nudge(){
+  flipped=
   bump org.gnome.nautilus.preferences; bump org.mate.caja.preferences 2; bump org.nemo.preferences
   flip org.gtk.gtk4.Settings.FileChooser show-hidden; flip org.gtk.Settings.FileChooser show-hidden
   flip org.mate.caja.preferences show-backup-files 2
@@ -58,6 +59,7 @@ nudge(){
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
+  sleep 1; echo "$flipped" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
