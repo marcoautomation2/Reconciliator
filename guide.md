@@ -236,6 +236,7 @@ A call that changes nothing does not change the screen.
 | Windows | Still to be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
 | macOS | Still to be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
 
+On Linux the programs that are ended and started again show their windows and the new icons again about 2 to 4 seconds after the call.
 On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
 On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`, and for up to about 15 seconds when a call of `eradicateAll` ended about 8 seconds before.
 
