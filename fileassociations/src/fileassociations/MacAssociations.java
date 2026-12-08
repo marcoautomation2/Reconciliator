@@ -81,7 +81,8 @@ final class MacAssociations implements Desk{
   }
   public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){
     var inEffect= associations(f);
-    var blocked= objectives.stream().filter(o -> !handlersShaped() || covered(o, objectives, inEffect) || foreign(bundle(f, o.program()))).map(Objective::extension).toList();
+    var shaped= handlersShaped(storedHandlers());
+    var blocked= objectives.stream().filter(o -> !shaped || covered(o, objectives, inEffect) || foreign(bundle(f, o.program()))).map(Objective::extension).toList();
     var exts= objectives.stream().map(Objective::extension).toList();
     return new Obstacles(notWritable(f, losing(f, i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective())).keySet()), blocked);
   }
@@ -96,7 +97,8 @@ final class MacAssociations implements Desk{
     var changed= changed(f, gone, programs);
     var leaving= leaving(changed);
     var types= leaving.stream().map(Item::type).toList();
-    var blocked= leaving.stream().filter(i -> !handlersShaped() || !types.containsAll(otherTags(i.type(), i.objective().extension()))).map(i -> i.objective().extension()).distinct().toList();
+    var shaped= handlersShaped(storedHandlers());
+    var blocked= leaving.stream().filter(i -> !shaped || !types.containsAll(otherTags(i.type(), i.objective().extension()))).map(i -> i.objective().extension()).distinct().toList();
     return new Obstacles(notWritable(f, changed.keySet()), blocked);
   }
   private static LinkedHashMap<Path,List<Item>> changed(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
@@ -182,11 +184,10 @@ final class MacAssociations implements Desk{
   private static Path previous(FamilyId f){ return own().resolve(prefix+"_"+f.name()+"_previous.plist"); }
   private static boolean shaped(Path file){
     var map= parsed(file);
-    if (map.equals(MemorySegment.NULL) || !typed(map, "CFDictionaryGetTypeID")){ return false; }
-    var all= ptr("CFDictionaryGetValue", map, cfString("LSHandlers"));
-    if (all.equals(MemorySegment.NULL)){ return true; }
-    if (!typed(all, "CFArrayGetTypeID")){ return false; }
-    return LongStream.range(0, count(all)).mapToObj(i -> ptr("CFArrayGetValueAtIndex", all, i)).allMatch(MacAssociations::handlerShaped);
+    return !map.equals(MemorySegment.NULL) && typed(map, "CFDictionaryGetTypeID") && handlersShaped(ptr("CFDictionaryGetValue", map, cfString("LSHandlers")));
+  }
+  private static boolean handlersShaped(MemorySegment all){
+    return all.equals(MemorySegment.NULL) || typed(all, "CFArrayGetTypeID") && LongStream.range(0, count(all)).mapToObj(i -> ptr("CFArrayGetValueAtIndex", all, i)).allMatch(MacAssociations::handlerShaped);
   }
   private static boolean handlerShaped(MemorySegment handler){
     if (!typed(handler, "CFDictionaryGetTypeID")){ return false; }
@@ -217,11 +218,6 @@ final class MacAssociations implements Desk{
   private static boolean absent(MemorySegment map){ return !ptr("CFDictionaryGetValue", map, cfString("Absent")).equals(MemorySegment.NULL); }
   private static void markAbsent(MemorySegment map){ call("CFDictionarySetValue", null, map, cfString("Absent"), cfString("yes")); }
   private static MemorySegment storedHandlers(){ return ptr("CFPreferencesCopyAppValue", cfString("LSHandlers"), cfString(launchServices)); }
-  private static boolean handlersShaped(){
-    var all= storedHandlers();
-    if (all.equals(MemorySegment.NULL)){ return true; }
-    return typed(all, "CFArrayGetTypeID") && LongStream.range(0, count(all)).mapToObj(i -> ptr("CFArrayGetValueAtIndex", all, i)).allMatch(MacAssociations::handlerShaped);
-  }
   private static MemorySegment handlersCopy(){
     var all= storedHandlers();
     if (all.equals(MemorySegment.NULL)){ return ptr("CFArrayCreateMutable", MemorySegment.NULL, 0L, symbol("kCFTypeArrayCallBacks")); }

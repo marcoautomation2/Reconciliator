@@ -673,4 +673,12 @@ X-FileAssociations-Picture-fassoctwo=%s
     var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
     assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
   }
+  @Test void typeNamesInUppercaseInTheGlobsAndInTheChoicesAreTheSameTypes(){
+    Util.write(rig.root.resolve("sys/mime/globs2"), "50:Text/X-FassocOne:*.fassocone\n");
+    var list= rig.root.resolve("config/mimeapps.list");
+    Util.write(list, "[Added Associations]\nApplication/X-FileAssociations-Fassoctest-Fassocone=viewer.desktop;\ntext/plain=viewer.desktop;\n");
+    rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
+    assertEquals("[Added Associations]\ntext/plain=viewer.desktop;\n", read(list));
+    Err.strCmp("[###]<sub-class-of type=\"text/x-fassocone\"/>[###]", read(pack()));
+  }
 }
