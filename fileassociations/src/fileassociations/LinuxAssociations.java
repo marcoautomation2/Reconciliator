@@ -39,26 +39,24 @@ nl='
 '
 implicit(){ command -v dconf && [ -z "$(dconf read "/$(echo "$1" | tr . /)/$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
-person(){
+idle(){ for p in $(pgrep -u "$me" -x 'nautilus|io.elementary.f'); do settled $p; done; }
+nudge(){
+  idle; kept=
   while read -r s k; do
-    v=$(gsettings get "$s" "$k"); case "$v" in true|false) ;; *) continue;; esac
-    if implicit "$s" "$k" >/dev/null; then u=unset; else u=set; fi; echo "$s $k $v $u"
+    v=$(gsettings get "$s" "$k"); case "$v" in true) o=false;; false) o=true;; *) continue;; esac
+    if implicit "$s" "$k"; then u=unset; else u=set; fi
+    gsettings set "$s" "$k" "$o"; case "$s" in org.mate.caja.*) sleep 2;; esac; back "$s" "$k" "$v" $u; kept="$kept$nl$s $k $v $u"
   done <<END
 org.gtk.gtk4.Settings.FileChooser show-hidden
 org.gtk.Settings.FileChooser show-hidden
 org.mate.caja.preferences show-backup-files
 io.elementary.files.preferences show-local-thumbnails
 END
-}
-nudge(){
-  while read -r s k v u; do
-    if [ "$v" = true ]; then o=false; else o=true; fi
-    gsettings set "$s" "$k" "$o"; case "$s" in org.mate.caja.*) sleep 2;; esac; back "$s" "$k" "$v" $u
-  done < "$saved"
   dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
+  idle; echo "$kept" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
@@ -153,17 +151,10 @@ refresh(){
 }
 latest(){ [ "$(cat "$queue")" = "$ticket" ]; }
 queue=$XDG_RUNTIME_DIR/fileassociations.refresh; ticket="$$ $(date +%s%N)"; echo "$ticket" > "$queue"
-saved=$XDG_RUNTIME_DIR/fileassociations.settings
 flock 9
-[ -f "$saved" ] || person > "$saved"
 if latest; then refresh "$1"; else forget "$1"; fi
 flock -u 9
-sleep 6; flock 9
-if latest; then
-  nudge; for p in $(pgrep -u "$me" -x 'nautilus|io.elementary.f'); do settled $p; done
-  while read -r s k v u; do [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done < "$saved"; rm "$saved"
-fi
-forget "$1"; flock -u 9
+sleep 6; flock 9; latest && nudge; forget "$1"; flock -u 9
 if [ -n "$1" ]; then sleep 30; forget "$1"; fi
 """;
   static final List<Integer> sizes= List.of(16, 22, 24, 32, 48, 64, 128, 256);
