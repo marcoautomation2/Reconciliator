@@ -130,21 +130,26 @@ forget(){
     awk -v n="$n" -v g="[Application][$n]" '/^\\[/{skip=($0==g)} skip{next} /^InstalledApps=/{r=""; m=split(substr($0,15),a,","); for(i=1;i<=m;i++) if(a[i]!=n) r=r (r==""?"":",") a[i]; print "InstalledApps=" r; next} {print}' "$k" > "$k.new" && cat "$k.new" > "$k"; rm -f "$k.new"
   done
 }
+refresh(){
+  nudge
+  reopened thunar; reopened nemo; restarted nemo-desktop; pkill -u "$me" -x cosmic-files-ap; reopened cosmic-files
+  if pgrep -u "$me" -x xfdesktop; then
+    case "$(xfdesktop --version | head -n 1)" in
+      *" 4.1"[0-8].*) restarted xfdesktop;;
+      *) xfdesktop --reload;;
+    esac
+  fi
+  if pgrep -u "$me" -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
+  if systemctl --user is-active plasma-plasmashell.service; then
+    systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
+  else forget "$1"; restarted plasmashell; fi
+}
+q=$XDG_RUNTIME_DIR/fileassociations.refresh; t="$$ $(date +%s%N)"; echo "$t" > "$q"
+latest(){ [ "$(cat "$q")" = "$t" ]; }
 flock 9
-nudge
-reopened thunar; reopened nemo; restarted nemo-desktop; pkill -u "$me" -x cosmic-files-ap; reopened cosmic-files
-if pgrep -u "$me" -x xfdesktop; then
-  case "$(xfdesktop --version | head -n 1)" in
-    *" 4.1"[0-8].*) restarted xfdesktop;;
-    *) xfdesktop --reload;;
-  esac
-fi
-if pgrep -u "$me" -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
-if systemctl --user is-active plasma-plasmashell.service; then
-  systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
-else forget "$1"; restarted plasmashell; fi
+if latest; then refresh "$1"; else forget "$1"; fi
 flock -u 9
-sleep 6; flock 9; nudge; forget "$1"; flock -u 9
+sleep 6; flock 9; latest && nudge; forget "$1"; flock -u 9
 if [ -n "$1" ]; then sleep 30; forget "$1"; fi
 """;
   static final List<Integer> sizes= List.of(16, 22, 24, 32, 48, 64, 128, 256);
