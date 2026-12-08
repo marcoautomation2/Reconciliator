@@ -61,6 +61,13 @@ opened(){
     printf '%s\\n' "$k" | grep -qxF "$f" || printf '%s\\n' "$f"
   done
 }
+restarted(){
+  for p in $(pgrep -u "$me" -x "$1"); do
+    a=$(tr '\\0' ' ' < /proc/$p/cmdline)
+    kill $p; i=0; while kill -0 $p && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; sleep 1
+    pgrep -u "$me" -x "$1" || setsid $a </dev/null &
+  done
+}
 reopened(){
   n=$1
   for p in $(pgrep -u "$me" -xi "$n"); do
@@ -91,10 +98,10 @@ nudge(){
   flock -u 9
 }
 nudge
-reopened thunar; reopened nemo
+reopened thunar; reopened nemo; restarted nemo-desktop
 if pgrep -u "$me" -x xfdesktop; then
   case "$(xfdesktop --version | head -n 1)" in
-    *" 4.1"[0-8].*) p=$(pgrep -u "$me" -x xfdesktop); a=$(tr '\\0' ' ' < /proc/$p/cmdline); kill $p; i=0; while kill -0 $p && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; setsid $a </dev/null &;;
+    *" 4.1"[0-8].*) restarted xfdesktop;;
     *) xfdesktop --reload;;
   esac
 fi
