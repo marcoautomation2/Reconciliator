@@ -667,4 +667,10 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).eradicateAll(familyId);
     assertTrue(Files.exists(foreign));
   }
+  @Test void theRefreshIsStillTheLatestAfterItEndedAProgramAndReadItsSidePane(){
+    var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
+    var script= functions+"\nsleep 100 & p=$!\nqueue='"+rig.root.resolve("queue")+"'; ticket='1 2'; echo \"$ticket\" > \"$queue\"\nended $p; tree thunar; latest && echo latest\n";
+    var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
+    assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
+  }
 }

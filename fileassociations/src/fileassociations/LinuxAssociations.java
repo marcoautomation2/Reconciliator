@@ -59,34 +59,35 @@ nudge(){
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
 }
+unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
-  c=$XDG_CONFIG_HOME; [ -n "$c" ] || c=$HOME/.config
+  c=${XDG_CONFIG_HOME:-$HOME/.config}
   printf '%s\\n' "$HOME" "$HOME/Desktop"
-  for d in DESKTOP DOWNLOAD TEMPLATES PUBLICSHARE DOCUMENTS MUSIC PICTURES VIDEOS; do xdg-user-dir $d; done
   sed -n 's|^XDG_[A-Z]*_DIR="\\(.*\\)"$|\\1|p' "$c/user-dirs.dirs" | sed "s|^\\$HOME|$HOME|"
+  sed -n 's|.*Path("\\(.*\\)").*|\\1|p' "$c/cosmic/com.system76.CosmicFiles/v1/favorites"
+  awk '{ for (i=7; $i != "-"; i++); print $(i+2), $5 }' /proc/self/mountinfo | while read v m; do r=/sys/class/block/${v##*/}; [ -e "$r/partition" ] && r=$r/..; [ "$(cat "$r/removable")" = 1 ] && printf '%s\\n' "$m"; done | unescaped
   sed -n 's|^file://\\([^ ]*\\).*|\\1|p' "$c/gtk-3.0/bookmarks" | LC_ALL=C awk 'function h(x){ return index("0123456789abcdef", tolower(x)) - 1 } { s=$0; o=""; while (match(s, /%[0-9A-Fa-f][0-9A-Fa-f]/)){ o=o substr(s, 1, RSTART-1) sprintf("%c", h(substr(s, RSTART+1, 1))*16 + h(substr(s, RSTART+2, 1))); s=substr(s, RSTART+3) } print o s }'
 }
 watched(){
   for fd in /proc/$1/fd/*; do [ "$(readlink "$fd")" = anon_inode:inotify ] && sed -n 's/^inotify.* ino:\\([0-9a-f]*\\) sdev:\\([0-9a-f]*\\) .*/\\2 \\1/p' "/proc/$1/fdinfo/${fd##*/}"; done | sort -u | awk '{ a[$1]=a[$1] " " $2 } END { for (d in a) print d a[d] }'
 }
-mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d { print $5 }' /proc/self/mountinfo | sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
+mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d { print $5 }' /proc/self/mountinfo | unescaped; }
+single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
 opened(){
   k=$(places)
   watched $1 | while read d i; do
-    set --; for n in $i; do set -- "$@" -o -inum $((0x$n)); done; shift
-    mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -print; done
+    set --; for n in $i; do case "$n" in [89a-f]???????????????) ;; *) set -- "$@" -o -inum $((0x$n));; esac; done; [ $# -gt 0 ] || continue; shift
+    mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n'; done | single
   done | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$f"; done
 }
-busy(){
-  grep -q '^State:[[:space:]]*[RD]' /proc/$1/task/*/status && return 0
-  for fd in /proc/$1/fd/*; do
-    [ "${fd##*/}" -gt 2 ] && [ -f "$(readlink "$fd")" ] || continue
-    case "$(sed -n 's/^flags:[[:space:]]*//p' "/proc/$1/fdinfo/${fd##*/}")" in *[12356]) return 0;; esac
-  done
-  return 1
+sample(){
+  awk '{ print $14 + $15, "cpu" }' /proc/$1/stat
+  for fd in /proc/$1/fd/*; do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "/proc/$1/fdinfo/${fd##*/}"))) $f"; done
 }
+moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } (k in v) && $1 - v[k] > (k == "cpu" ? 12 : 0) { g=1 } END { exit !g }'; }
 ended(){
-  q=0; while [ $q -lt 3 ]; do if busy $1; then q=0; else q=$((q+1)); fi; sleep 0.3; done
+  old=$(sample $1); quiet=0
+  while [ $quiet -lt 3 ]; do sleep 0.5; new=$(sample $1); if moved "$old" "$new"; then quiet=0; else quiet=$((quiet+1)); fi; old=$new; done
   kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
 }
 started(){
@@ -119,12 +120,13 @@ tree(){
 reopened(){
   for p in $(pgrep -u "$me" -xi "$1"); do
     e=$(environ $p); a=$(arguments $p | grep -v -e '^/' -e '^file:'); f=$(opened $p); ended $p; tree "$1" && f=
+    kill -0 $p && continue
     [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
     [ -n "$f" ] && started "$1" "$e" "$f"
   done
 }
 forget(){
-  s=$XDG_STATE_HOME; [ -n "$s" ] || s=$HOME/.local/state; k=$s/kickerstaterc
+  k=${XDG_STATE_HOME:-$HOME/.local/state}/kickerstaterc
   for n in $1; do
     grep -qF "$n" "$k" || continue
     awk -v n="$n" -v g="[Application][$n]" '/^\\[/{skip=($0==g)} skip{next} /^InstalledApps=/{r=""; m=split(substr($0,15),a,","); for(i=1;i<=m;i++) if(a[i]!=n) r=r (r==""?"":",") a[i]; print "InstalledApps=" r; next} {print}' "$k" > "$k.new" && cat "$k.new" > "$k"; rm -f "$k.new"
@@ -132,7 +134,7 @@ forget(){
 }
 refresh(){
   nudge
-  reopened thunar; reopened nemo; restarted nemo-desktop; pkill -u "$me" -x cosmic-files-ap; reopened cosmic-files
+  reopened thunar; reopened nemo; restarted nemo-desktop; for p in $(pgrep -u "$me" -x cosmic-files-ap); do ended $p; done; reopened cosmic-files
   if pgrep -u "$me" -x xfdesktop; then
     case "$(xfdesktop --version | head -n 1)" in
       *" 4.1"[0-8].*) restarted xfdesktop;;
@@ -144,8 +146,8 @@ refresh(){
     systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
   else forget "$1"; restarted plasmashell; fi
 }
-q=$XDG_RUNTIME_DIR/fileassociations.refresh; t="$$ $(date +%s%N)"; echo "$t" > "$q"
-latest(){ [ "$(cat "$q")" = "$t" ]; }
+latest(){ [ "$(cat "$queue")" = "$ticket" ]; }
+queue=$XDG_RUNTIME_DIR/fileassociations.refresh; ticket="$$ $(date +%s%N)"; echo "$ticket" > "$queue"
 flock 9
 if latest; then refresh "$1"; else forget "$1"; fi
 flock -u 9
