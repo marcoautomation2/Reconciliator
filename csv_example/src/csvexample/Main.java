@@ -64,21 +64,21 @@ public final class Main{
   }
   static FileAssociations fileAssociations(){
     return new FileAssociations(
-      (_, os) -> new CanNotOpen("CSV Example does not open "+shown(os)+": the permission was refused."),
-      (_, os, notWritable, blocked) -> new CanNotOpen(notAble(os, notWritable, blocked)),
-      (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
-      (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
-      (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
+      (_, objectives) -> new CanNotOpen("CSV Example does not open "+described(objectives)+": the permission was refused."),
+      (_, objectives, notWritable, blocked) -> new CanNotOpen(notAble(objectives, notWritable, blocked)),
+      (_, o) -> new CanNotOpen("CSV Example can not open "+described(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
+      (_, o) -> new CanNotOpen("CSV Example can not open "+described(List.of(o))+": there is no program at "+o.program()),
+      (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+described(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
       Icons::svgToPng, Icons::svgToIco, Icons::pngToIco, Main::allowed);
   }
   private static String notAble(List<Objective> objectives, List<Path> notWritable, List<Extension> blocked){
     var places= notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining());
-    var settings= blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining());
-    return "The desk does not let CSV Example open "+shown(objectives)+"."+places+settings;
+    var settings= blocked.stream().map(e -> "\nThe desk does not let CSV Example change the setting for the files ending with ."+e.name()+".").collect(Collectors.joining());
+    return "The desk does not let CSV Example open "+described(objectives)+"."+places+settings;
   }
-  private static String shown(List<Objective> objectives){ return objectives.stream().map(o -> "the files ending with ."+o.extension().name()).collect(Collectors.joining(" and ")); }
+  private static String described(List<Objective> objectives){ return objectives.stream().map(o -> "the files ending with ."+o.extension().name()).collect(Collectors.joining(" and ")); }
   static boolean allowed(List<Objective> objectives){
-    var question= "Do you allow CSV Example to open "+shown(objectives)+" when you double click them, and to show them with its icon?";
+    var question= "Do you allow CSV Example to open "+described(objectives)+" when you double click them, and to show them with its icon?";
     return JOptionPane.showConfirmDialog(null, question, "CSV Example", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
   }
   static void register(){

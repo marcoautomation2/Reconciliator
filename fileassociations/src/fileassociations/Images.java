@@ -59,7 +59,6 @@ final class Images{
     var res= new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
     var g= res.createGraphics();
     g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-    g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
     g.drawImage(img, 0, 0, size, size, null);
     g.dispose();
     return res;

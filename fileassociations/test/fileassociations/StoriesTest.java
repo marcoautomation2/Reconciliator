@@ -7,6 +7,7 @@ import static fileassociations.Rig.three;
 import static fileassociations.Rig.two;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.fail;
@@ -15,6 +16,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.jupiter.api.AfterEach;
@@ -98,7 +100,7 @@ final class StoriesTest{
     assertEquals("The extension \"fassocone\" is twice in the Objectives or the Extensions of one call: a call names each extension at most once.", e.getMessage());
     assertThrows(IllegalArgumentException.class, () -> rig.fa(true).releaseExtensions(familyId, List.of(one, one)));
   }
-  @Test void oneSettingForTwoExtensionsOnTheDesksThatHaveOne(){
+  @Test void oneSettingOfTheDeskForTwoExtensionsIsNotAbleOnMacOsAndHoldsOnLinux(){
     if (Util.isWindows()){ fail("check on Windows: whether one setting of Windows covers two extensions; if it does, write here the setting and the NotAble that setExtensions must end with"); }
     if (Util.isLinux()){
       Util.write(rig.root.resolve("sys/mime/globs2"), "50:text/x-pair:*.fassocone\n50:text/x-pair:*.fassoctwo\n");
@@ -249,6 +251,8 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(List.of(o2), rig.fa(true).associations(familyId));
+    assertNotEquals(Optional.of(o1.program()), FileAssociations.desk.opener(one));
+    assertEquals(Optional.of(o2.program()), FileAssociations.desk.opener(two));
   }
   @Test void twoProgramsOfOneFamilyIdLeaveWithEradicateAll(){
     if (Rig.isMac()){ fail("check on macOS: the Story of twoProgramsOfOneFamilyIdLeaveWithEradicateAll is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
@@ -286,7 +290,7 @@ final class StoriesTest{
     var o= new Objective(one, rig.program("editor"), rig.svg(0x123456));
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     assertTrue(o.picture().toFile().setReadable(false));
-    try{ assertEquals(List.of(), rig.fa(os -> fail("no question")).associations(familyId)); }
+    try{ assertEquals(List.of(), rig.fa(_ -> fail("no question")).associations(familyId)); }
     finally{ o.picture().toFile().setReadable(true); }
   }
   @Test void twoThreadsOfOneProgramCallOneAfterTheOther() throws InterruptedException{
@@ -381,7 +385,7 @@ final class StoriesTest{
     var o= rig.objective(one, "editor", 1);
     var before= rig.snapshot();
     try{
-      var e= assertThrows(IllegalStateException.class, () -> rig.fa(os -> place.toFile().setWritable(false)).setExtensions(familyId, List.of(), List.of(o)));
+      var e= assertThrows(IllegalStateException.class, () -> rig.fa(_ -> place.toFile().setWritable(false)).setExtensions(familyId, List.of(), List.of(o)));
       Err.strCmp("NotAble fassoctest [fassocone] [[###]"+place+"[###]] []", e.getMessage());
     }
     finally{ place.toFile().setWritable(true); }
@@ -390,7 +394,7 @@ final class StoriesTest{
   @Test void anotherCallDoesNotWaitWhileThePersonIsAsked(){
     var o= rig.objective(one, "editor", 1);
     var other= rig.objective(two, "viewer", 2);
-    rig.fa(os -> answered(() -> rig.fa(true).setExtensions(otherFamilyId, List.of(other), List.of()))).setExtensions(familyId, List.of(), List.of(o));
+    rig.fa(_ -> answered(() -> rig.fa(true).setExtensions(otherFamilyId, List.of(other), List.of()))).setExtensions(familyId, List.of(), List.of(o));
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
     assertEquals(List.of(other), rig.fa(true).associations(otherFamilyId));
   }
@@ -416,10 +420,46 @@ final class StoriesTest{
   @Test void eachChangeRefreshesTheDesk(){
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
     rig.fa(true).releaseExtensions(familyId, List.of(one));
-    if (Util.isWindows()){ assertEquals(List.of("SHChangeNotify", "SHChangeNotify"), rig.shellNotified); return; }
-    if (Rig.isMac()){ assertEquals(2, rig.registered.size()); return; }
+    if (Util.isWindows()){ fail("check on Windows: whether SHChangeNotify after each change makes Explorer show the new icon and start the new program; then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: whether registering the bundles and restarting lsd after each change makes Finder show the new icon and start the new program; then write here what this test checks"); }
     assertEquals(2, rig.started.size());
     assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", ""), rig.started.getFirst());
     assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());
+  }
+  @Test void aProgramThatIsNotAnExecutableFileIsNoProgramAndEndsTheObjective(){
+    if (Util.isWindows()){ fail("check on Windows: which file Windows does not start as a program; then write here a NoProgram for that file"); }
+    var plain= tmp.resolve("programs/plain");
+    Util.write(plain, "#!/bin/sh\n");
+    assertEquals("NoProgram fassoctest "+plain, refused(rig.fa(true), List.of(), List.of(new Objective(one, plain, rig.picture(1)))));
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    assertTrue(o.program().toFile().setExecutable(false));
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    assertTrue(o.program().toFile().setExecutable(true));
+  }
+  @Test void aPictureOrAProgramThatChangesWhileThePersonIsAskedIsCheckedAgain(){
+    var o= rig.objective(one, "editor", 1);
+    var before= rig.snapshot();
+    assertEquals("NoPicture fassoctest 1.png is not a file", refused(rig.fa(_ -> deleted(o.picture())), List.of(), List.of(o)));
+    assertEquals(before, rig.snapshot());
+    if (Util.isWindows()){ return; }
+    var o2= rig.objective(one, "editor", 1);
+    assertEquals("NoProgram fassoctest "+o2.program(), refused(rig.fa(_ -> o2.program().toFile().setExecutable(false)), List.of(), List.of(o2)));
+    assertEquals(before, rig.snapshot());
+    assertTrue(o2.program().toFile().setExecutable(true));
+  }
+  private static boolean deleted(Path file){
+    Util.ofV(() -> Files.delete(file));
+    return true;
+  }
+  @Test void anObjectiveSetByAnotherCallWhileThePersonIsAskedIsNotSetAgain(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(_ -> set(o)).setExtensions(familyId, List.of(), List.of(o));
+    assertEquals(1, refreshes());
+    assertEquals(List.of(o), rig.fa(true).associations(familyId));
+  }
+  private boolean set(Objective o){
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    return true;
   }
 }

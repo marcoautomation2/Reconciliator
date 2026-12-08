@@ -557,7 +557,7 @@ MimeType=%s
   }
   private static Path dir(String name, Path fallback){
     var v= env.apply(name);
-    if (v == null || v.isBlank()){ return fallback; }
+    if (v == null){ return fallback; }
     var res= Path.of(v);
     return res.isAbsolute() ? res.normalize() : fallback;
   }
@@ -579,7 +579,7 @@ MimeType=%s
     var byType= new TreeMap<String,ArrayList<String>>();
     for (var l : ownIndex ? List.<String>of() : Util.lines(cache)){
       var eq= l.indexOf('=');
-      var left= eq <= 0 ? List.<String>of() : split(l.substring(eq + 1)).filter(n -> !names.contains(n)).toList();
+      var left= eq < 0 ? List.<String>of() : split(l.substring(eq + 1)).filter(n -> !names.contains(n)).toList();
       if (!left.isEmpty()){ byType.put(l.substring(0, eq), new ArrayList<>(left)); }
     }
     (ownIndex ? all : redone).forEach(f -> opens(f).distinct().forEach(t -> byType.computeIfAbsent(t, _ -> new ArrayList<>()).add(f.getFileName().toString())));

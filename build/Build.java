@@ -29,7 +29,11 @@ final class Build{
     catch (IOException e){ throw new UncheckedIOException(e); }
   }
   static void gone(Path p){
-    tree(p).stream().sorted(Comparator.reverseOrder()).forEach(f -> { try{ Files.delete(f); } catch (IOException e){ throw new UncheckedIOException(e); } });
+    tree(p).stream().sorted(Comparator.reverseOrder()).forEach(Build::deleted);
+  }
+  static void deleted(Path f){
+    try{ Files.delete(f); }
+    catch (IOException e){ throw new UncheckedIOException(e); }
   }
   static final String os= System.getProperty("os.name").toLowerCase(Locale.ROOT);
   static List<String> with(List<String> options, List<String> files){ return Stream.concat(options.stream(), files.stream()).toList(); }

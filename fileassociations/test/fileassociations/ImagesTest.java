@@ -78,4 +78,14 @@ final class ImagesTest{
     assertEquals(Optional.of("is a PNG file that can not be read"), Images.wrong(truncated));
     assertEquals(Optional.empty(), Images.png(rig.fa(true), truncated, 16));
   }
+  @Test void aLargePictureIsHalvedUntilItIsSmall(){
+    var stripes= new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
+    for (var x= 0; x < 512; x += 1){
+      for (var y= 0; y < 512; y += 1){ stripes.setRGB(x, y, x % 4 == 0 ? 0xffffffff : 0xff000000); }
+    }
+    var picture= tmp.resolve("stripes.png");
+    Util.ofV(() -> ImageIO.write(stripes, "png", picture.toFile()));
+    var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.png(rig.fa(true), picture, 16).orElseThrow())));
+    assertEquals(64, png.getRGB(8, 8) & 0xff, 8);
+  }
 }

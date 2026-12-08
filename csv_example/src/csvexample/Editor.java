@@ -44,7 +44,7 @@ final class Editor{
     frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
     frame.setSize(720, 480);
     frame.setLocationByPlatform(true);
-    shown(file.map(Editor::read).orElse(List.of(List.of("", "", ""))));
+    displayed(file.map(Editor::read).orElse(List.of(List.of("", "", ""))));
     frame.setVisible(true);
   }
   private static JButton button(String text, Runnable action){
@@ -53,7 +53,7 @@ final class Editor{
     return res;
   }
   private static String name(int column){ return String.valueOf((char)('A' + column % 26)); }
-  private void shown(List<List<String>> rows){
+  private void displayed(List<List<String>> rows){
     var width= rows.stream().mapToInt(List::size).max().orElse(1);
     cells.setDataVector(new Object[0][0], IntStream.range(0, width).mapToObj(Editor::name).toArray());
     rows.forEach(r -> cells.addRow(r.toArray()));
@@ -63,7 +63,7 @@ final class Editor{
     var chooser= new JFileChooser();
     if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION){ return; }
     file = Optional.of(chooser.getSelectedFile().toPath());
-    shown(read(file.get()));
+    displayed(read(file.get()));
   }
   private void save(){
     if (table.isEditing()){ table.getCellEditor().stopCellEditing(); }
@@ -109,6 +109,6 @@ final class Editor{
       if (c == '\n'){ rows.add(List.copyOf(row)); row.clear(); }
     }
     if (cell.length() > 0 || !row.isEmpty()){ row.add(cell.toString()); rows.add(List.copyOf(row)); }
-    return rows;
+    return List.copyOf(rows);
   }
 }

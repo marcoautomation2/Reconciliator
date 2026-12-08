@@ -21,9 +21,9 @@ After a calling program has set the extension `csv`:
 - a file whose name ends with `.CSV` or `.Csv` shows the same icon;
 - a double click on such a file starts the program that the calling program chose.
 
-After the calling program has released `csv`, the files show the icon they had before, and a double click starts the program that opened them before.
+After the calling program has released `csv`, the files show the icon they had before, and a double click starts the program that opened them before; on Windows the desk can ask the person instead, see "Releasing".
 
-The desk never asks the person a question about these changes.
+The desk asks the person no question about these changes, except on Windows after a release, see "Releasing".
 The library asks the person through the calling program, at most once for each call; see "The question".
 
 ## Adding the library to a calling program
@@ -45,11 +45,12 @@ The lines with `jsvg` and `exports` are only for the example program of this rep
 
 - A `FamilyId` is the name under which the desk keeps the changes of a calling program: 1 to 24 lowercase letters from `a` to `z`. The example uses `new FamilyId("csvexample")`. Choose a name that no other calling program uses.
 - An `Extension` is an extension as above: 1 to 14 lowercase letters and digits. `new Extension("csv")`.
-- An `Objective` is one wish: for the files with that `Extension`, a double click starts the program at that path, and the screen shows an icon made from the picture at that path. Both paths are absolute. On Linux a path can hold bytes that are not valid Unicode text; on Windows and macOS such paths are still to be checked.
+- An `Objective` is one wish made of an `Extension`, the path of a program and the path of a picture: for the files with the extension, a double click starts the program, and the screen shows an icon made from the picture. Both paths are absolute. On Linux a path can hold bytes that are not valid Unicode text; on Windows and macOS such paths are to be checked.
 
 An Objective 'holds' when a double click on a file with its extension starts its program and the screen shows its icon for that file.
 To 'set' an extension is to make an Objective for that extension hold.
 To 'release' an extension is to make the Objectives for that extension stop holding, and to delete the choices for that extension that name a program of those Objectives.
+A 'change' is a call of `setExtensions`, `releaseExtensions` or `eradicateAll` that writes to the desk.
 
 A wrong `FamilyId` or `Extension`, such as `new Extension("CSV")`, throws an `IllegalArgumentException` at once.
 
@@ -61,18 +62,19 @@ This is the one of the example program:
 ```java
 static FileAssociations fileAssociations(){
   return new FileAssociations(
-    (_, os) -> new CanNotOpen("CSV Example does not open "+shown(os)+": the permission was refused."),
-    (_, os, notWritable, blocked) -> new CanNotOpen(notAble(os, notWritable, blocked)),
-    (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
-    (_, o) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": there is no program at "+o.program()),
-    (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+shown(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
+    (_, objectives) -> new CanNotOpen("CSV Example does not open "+described(objectives)+": the permission was refused."),
+    (_, objectives, notWritable, blocked) -> new CanNotOpen(notAble(objectives, notWritable, blocked)),
+    (_, o) -> new CanNotOpen("CSV Example can not open "+described(List.of(o))+": the extension "+o.extension().name()+" is reserved."),
+    (_, o) -> new CanNotOpen("CSV Example can not open "+described(List.of(o))+": there is no program at "+o.program()),
+    (_, o, wrong) -> new CanNotOpen("CSV Example can not open "+described(List.of(o))+": the picture "+o.picture()+" "+wrong+"."),
     Icons::svgToPng, Icons::svgToIco, Icons::pngToIco, Main::allowed);
 }
-static String notAble(List<Objective> objectives, List<Path> notWritable, List<Extension> blocked){
+private static String notAble(List<Objective> objectives, List<Path> notWritable, List<Extension> blocked){
   var places= notWritable.stream().map(p -> "\n"+p+" can not be written.").collect(Collectors.joining());
-  var settings= blocked.stream().map(e -> "\nThe desk keeps its own setting for the files ending with ."+e.name()+".").collect(Collectors.joining());
-  return "The desk does not let CSV Example open "+shown(objectives)+"."+places+settings;
+  var settings= blocked.stream().map(e -> "\nThe desk does not let CSV Example change the setting for the files ending with ."+e.name()+".").collect(Collectors.joining());
+  return "The desk does not let CSV Example open "+described(objectives)+"."+places+settings;
 }
+private static String described(List<Objective> objectives){ return objectives.stream().map(o -> "the files ending with ."+o.extension().name()).collect(Collectors.joining(" and ")); }
 ```
 
 The library makes no exception class of its own.
@@ -82,8 +84,8 @@ Each error function receives the `FamilyId` of the call first.
 | Error | The call ends with this error when | What the function receives after the `FamilyId` |
 |---|---|---|
 | Refused | the person answered no to the question | the Objectives of the question |
-| NotAble | the desk does not let the library make the change | the Objectives of the change, the files and folders that can not be written, and the extensions whose setting the desk keeps for itself |
-| ReservedExtension | an Objective names an extension that the desk keeps for itself: `http`, `https`, `htm`, `html`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `app`, `pkg`, `mpkg` | that Objective |
+| NotAble | the desk does not let the library make the change | the Objectives of the change, the files and folders that can not be written, and the extensions whose setting the desk does not let the library change |
+| ReservedExtension | an Objective names an extension that the library never sets: `http`, `https`, `htm`, `html`, `pdf`, `doc`, `docx`, `xls`, `xlsx`, `ppt`, `pptx`, `app`, `pkg`, `mpkg` | that Objective |
 | NoProgram | no program file is at the path of the program of an Objective | that Objective |
 | NoPicture | the picture of an Objective is not a file, can not be read, is neither an SVG file nor a PNG file, is a PNG file that can not be read or is not square, or can not be turned into an icon because a conversion of the calling program returned an empty `Optional` | that Objective, and what is wrong with the picture, as words that follow the path of the picture in a sentence |
 
@@ -99,7 +101,7 @@ The calling program draws the question itself:
 
 ```java
 static boolean allowed(List<Objective> objectives){
-  var question= "Do you allow CSV Example to open "+shown(objectives)+" when you double click them, and to show them with its icon?";
+  var question= "Do you allow CSV Example to open "+described(objectives)+" when you double click them, and to show them with its icon?";
   return JOptionPane.showConfirmDialog(null, question, "CSV Example", JOptionPane.YES_NO_OPTION) == JOptionPane.YES_OPTION;
 }
 ```
@@ -130,10 +132,13 @@ So a calling program can call `setExtensions` at every start: after a yes, later
 An Objective of the list `silent` is made to hold with no question.
 
 One calling program can set several extensions, and one `FamilyId` can set several programs, one for each extension.
-When a `FamilyId` sets an extension that another `FamilyId` had set, the other `FamilyId` loses that extension: a later release by the first `FamilyId` does not give that extension back to the other `FamilyId`.
+When a `FamilyId` sets an extension that another `FamilyId` had set, the Objective of the other `FamilyId` for that extension stops holding.
+On Linux a later release by the first `FamilyId` does not make that Objective hold again; on Windows and macOS this is to be checked.
 
-On some desks one setting covers several extensions, for example `jpg` and `jpeg`.
+On macOS one setting can cover several extensions, for example `jpg` and `jpeg`.
 There a call that sets only one of them ends with NotAble; a call that sets all of them to the same program and the same picture works.
+On Linux a call can set one of them alone.
+On Windows this is to be checked.
 
 ## Pictures
 
@@ -203,8 +208,9 @@ The button "Unregister" of the example does that:
 static void unregister(){ fileAssociations().eradicateAll(familyId); }
 ```
 
-For each extension they release, the two calls also release the choices that the person made by hand for the programs of the `FamilyId`, and the Objectives that another `FamilyId` set for those programs, so that a double click on such a file does not start those programs any more.
-Afterwards a double click starts the program that opened those files before the first `setExtensions`; on Windows, and maybe on macOS, the desk asks the person which program to start when the person had chosen a program by hand before.
+For each extension that `releaseExtensions` or `eradicateAll` releases, the call also deletes the choices that the person made by hand for that extension and a program of the `FamilyId`, and makes the Objectives that another `FamilyId` set for that extension and those programs stop holding, so that a double click on such a file does not start those programs any more.
+Afterwards a double click starts the program that opened those files before the first `setExtensions`.
+On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead; on macOS this is to be checked.
 `eradicateAll` ends with no change when no Objective of the `FamilyId` holds.
 `releaseExtensions` ends with no change when no double click on a file with an extension of the list starts a program of an Objective of the `FamilyId` that holds.
 The two calls end with NotAble, with no change, in these cases:
@@ -220,8 +226,7 @@ The two calls end with NotAble, with no change, in these cases:
 
 ## While the desk shows a change
 
-A change is a call of `setExtensions`, `releaseExtensions` or `eradicateAll` that changes the desk.
-A call that changes nothing does not change the screen.
+A call that is not a change does not change the screen.
 
 | Desk | What the person notices |
 |---|---|
@@ -233,12 +238,13 @@ A call that changes nothing does not change the screen.
 | Thunar on Sway or i3 | The program Thunar is ended and started again, as with Xfce; the window manager places the new windows. |
 | Linux with KDE Plasma 5 or 6 | The panels and the icons on the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
 | Linux with COSMIC | The icons on the desktop disappear and then come back. Each open window of the file manager closes and opens again, possibly on another folder; a copy, a move or a delete that the file manager is doing at that moment stops part way, so some files are done and the others are not. |
-| Windows | Still to be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
-| macOS | Still to be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
+| Windows | To be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
+| macOS | To be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
 
 On Linux the programs that are ended and started again show their windows and the new icons again about 2 to 4 seconds after the call.
 On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
-On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`, and for up to about 15 seconds when a call of `eradicateAll` ended about 8 seconds before.
+On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`.
+When that call of `setExtensions` comes about 8 seconds after a call of `eradicateAll`, this lasts up to about 15 seconds.
 
 Two programs can call the library at the same moment: the calls run one after the other.
 
@@ -246,7 +252,7 @@ Two programs can call the library at the same moment: the calls run one after th
 
 `csv_example` is a window with a table and the buttons "Open", "Save", "Add row", "Add column" and "Unregister".
 At its first start it asks the person to open the files ending with `.csv`.
-"Unregister" releases `.csv` and ends the other processes started from the same launcher of the example.
+"Unregister" releases the extension `csv` and ends the other processes started from the same launcher of the example.
 On Linux it also puts back the folder `.java/fonts` in the home folder of the person as it was before the first start of the example: the Java runtime of a program with windows writes a small file about fonts there.
 
 To build the library, run its tests, and build the example, from the top folder of the repository:

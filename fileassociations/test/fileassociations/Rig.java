@@ -40,6 +40,7 @@ final class Rig implements AutoCloseable{
   static final List<Extension> extensions= List.of(one, two, three);
   static final String hkcu= "HKEY_CURRENT_USER\\Software\\";
   static final String fileExts= hkcu+"Microsoft\\Windows\\CurrentVersion\\Explorer\\FileExts\\";
+  static final String toasts= hkcu+"Microsoft\\Windows\\CurrentVersion\\ApplicationAssociationToasts";
   final Path root;
   final List<List<Objective>> asked= new ArrayList<>();
   final List<List<String>> started= new ArrayList<>();
@@ -107,11 +108,11 @@ final class Rig implements AutoCloseable{
     LinuxAssociations.start = start;
     LinuxAssociations.run = run;
   }
-  FileAssociations fa(boolean answer){ return fa(os -> { asked.add(os); return answer; }); }
+  FileAssociations fa(boolean answer){ return fa(objectives -> { asked.add(objectives); return answer; }); }
   FileAssociations fa(Predicate<List<Objective>> ask){
     return new FileAssociations(
-      (f, os) -> new IllegalStateException("Refused "+f.name()+" "+extensions(os)),
-      (f, os, notWritable, blocked) -> new IllegalStateException("NotAble "+f.name()+" "+extensions(os)+" "+notWritable+" "+blocked.stream().map(Extension::name).toList()),
+      (f, objectives) -> new IllegalStateException("Refused "+f.name()+" "+extensions(objectives)),
+      (f, objectives, notWritable, blocked) -> new IllegalStateException("NotAble "+f.name()+" "+extensions(objectives)+" "+notWritable+" "+blocked.stream().map(Extension::name).toList()),
       (f, o) -> new IllegalStateException("ReservedExtension "+f.name()+" "+o.extension().name()),
       (f, o) -> new IllegalStateException("NoProgram "+f.name()+" "+o.program()),
       (f, o, wrong) -> new IllegalStateException("NoPicture "+f.name()+" "+o.picture().getFileName()+" "+wrong),
@@ -157,7 +158,7 @@ final class Rig implements AutoCloseable{
   }
   List<String> launched(Path entry, String file){
     var exec= Util.of(() -> Files.readAllLines(entry)).stream().filter(l -> l.startsWith("Exec=\"")).findFirst().orElseThrow();
-    var command= exec.substring("Exec=\"".length(), exec.lastIndexOf('"')).replace("\\\\", "\\");
+    var command= exec.substring("Exec=\"".length(), exec.lastIndexOf('"')).replace("\\\\", "\\").replace("%%", "%").replaceAll("\\\\(.)", "$1");
     var p= Util.of(new ProcessBuilder(command, file)::start);
     assertEquals(0, p.onExit().join().exitValue());
     var log= root.resolve("launched.log");
@@ -176,9 +177,15 @@ final class Rig implements AutoCloseable{
   Path entry(FamilyId f, Path program){ return root.resolve("home/applications/fileassociations_"+f.name()+"_"+Util.hash(Util.bytes(program))+".desktop"); }
   Objective objective(Extension e, String program, int rgb){ return new Objective(e, program(program), picture(rgb)); }
   String snapshot(){
-    if (Util.isWindows()){ return Util.join(extensions.stream().flatMap(e -> Stream.of(hkcu+"Classes\\."+e.name(), fileExts+"."+e.name(), hkcu+"Classes\\"+familyId.name()+"."+e.name(), hkcu+"Classes\\"+otherFamilyId.name()+"."+e.name())).map(k -> k+"\n"+reg("query", k, "/s")), "", "\n", ""); }
+    if (Util.isWindows()){ return windowsSnapshot(); }
     var places= Rig.isMac() ? List.of(root.resolve("home")) : List.of(root.resolve("home"), root.resolve("config"), root.resolve("etc"), root.resolve("sys"));
     return Util.join(places.stream().flatMap(p -> Util.tree(p).stream()).sorted().map(this::line), "", "\n", "");
+  }
+  private static String windowsSnapshot(){
+    var keys= extensions.stream().flatMap(e -> Stream.of(hkcu+"Classes\\."+e.name(), fileExts+"."+e.name(), hkcu+"Classes\\"+familyId.name()+"."+e.name(), hkcu+"Classes\\"+otherFamilyId.name()+"."+e.name()));
+    var toastLines= reg("query", toasts, "/s").lines().filter(l -> l.contains(familyId.name()+".") || l.contains(otherFamilyId.name()+"."));
+    var icos= Util.tree(Path.of(System.getenv("LOCALAPPDATA"), "fileassociations")).stream().sorted().map(p -> p+" "+(Files.isDirectory(p) ? "" : Util.hash(Util.content(p))));
+    return Util.join(Stream.of(keys.map(k -> k+"\n"+reg("query", k, "/s")), toastLines, icos).flatMap(x -> x), "", "\n", "");
   }
   private String line(Path p){
     if (Files.isDirectory(p)){ return root.relativize(p)+"/"; }
@@ -232,8 +239,8 @@ final class Rig implements AutoCloseable{
     assertEquals(0, p.onExit().join().exitValue(), keys);
   }
   static String regKey(String key, String name, String data){
-    var shown= name.isEmpty() ? "@" : "\""+name+"\"";
-    return "\r\n["+key+"]\r\n"+shown+"=\""+data.replace("\\", "\\\\").replace("\"", "\\\"")+"\"\r\n";
+    var valueName= name.isEmpty() ? "@" : "\""+name+"\"";
+    return "\r\n["+key+"]\r\n"+valueName+"=\""+data.replace("\\", "\\\\").replace("\"", "\\\"")+"\"\r\n";
   }
   private static void cleanWindows(){
     for (var e : extensions){
@@ -242,7 +249,7 @@ final class Rig implements AutoCloseable{
       reg("delete", hkcu+"Classes\\otherProgram."+e.name(), "/f");
       for (var f : List.of(familyId, otherFamilyId)){
         reg("delete", hkcu+"Classes\\"+f.name()+"."+e.name(), "/f");
-        reg("delete", hkcu+"Microsoft\\Windows\\CurrentVersion\\ApplicationAssociationToasts", "/v", f.name()+"."+e.name()+"_."+e.name(), "/f");
+        reg("delete", toasts, "/v", f.name()+"."+e.name()+"_."+e.name(), "/f");
       }
     }
   }
