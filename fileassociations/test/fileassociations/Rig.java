@@ -196,13 +196,13 @@ final class Rig implements AutoCloseable{
   String snapshot(){
     if (Util.isWindows()){ return windowsSnapshot(); }
     var places= Rig.isMac() ? List.of(root.resolve("home")) : List.of(root.resolve("home"), root.resolve("config"), root.resolve("etc"), root.resolve("sys"));
-    return Util.join(places.stream().flatMap(p -> Util.tree(p).stream()).sorted().map(this::line), "", "\n", "");
+    return Util.join(places.stream().flatMap(p -> Util.tree(p).stream()).sorted().map(this::line), "\n", "");
   }
   private static String windowsSnapshot(){
     var keys= extensions.stream().flatMap(e -> Stream.of(hkcu+"Classes\\."+e.name(), fileExts+"."+e.name(), hkcu+"Classes\\"+familyId.name()+"."+e.name(), hkcu+"Classes\\"+otherFamilyId.name()+"."+e.name()));
     var toastLines= reg("query", toasts, "/s").lines().filter(l -> l.contains(familyId.name()+".") || l.contains(otherFamilyId.name()+"."));
     var icos= Util.tree(Path.of(System.getenv("LOCALAPPDATA"), "fileassociations")).stream().sorted().map(p -> p+" "+(Files.isDirectory(p) ? "" : Util.hash(Util.content(p))));
-    return Util.join(Stream.of(keys.map(k -> k+"\n"+reg("query", k, "/s")), toastLines, icos).flatMap(x -> x), "", "\n", "");
+    return Util.join(Stream.of(keys.map(k -> k+"\n"+reg("query", k, "/s")), toastLines, icos).flatMap(x -> x), "\n", "");
   }
   private String line(Path p){
     if (Files.isDirectory(p)){ return root.relativize(p)+"/"; }

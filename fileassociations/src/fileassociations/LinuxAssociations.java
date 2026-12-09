@@ -1,6 +1,5 @@
 package fileassociations;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
@@ -212,7 +211,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     Optional<String> without(Set<String> names){
       if (values().stream().noneMatch(names::contains)){ return Optional.of(line); }
       var left= values().stream().filter(n -> !names.contains(n)).toList();
-      return Optional.of(left).filter(l -> !l.isEmpty()).map(l -> line.substring(0, line.indexOf('=')).strip()+"="+Util.join(l, "", ";", ";"));
+      return Optional.of(left).filter(l -> !l.isEmpty()).map(l -> line.substring(0, line.indexOf('=')).strip()+"="+Util.join(l.stream().map(n -> n+";"), "", ""));
     }
   }
   record Plan(Map<Path,byte[]> write, List<Path> delete, List<Extension> blocked){}
@@ -223,8 +222,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   }
   private static boolean inEffect(FamilyId f, Item i, List<Item> items, List<Glob> globs){
     var o= i.objective();
-    var entry= entryFile(f, o.program());
-    var name= entry.getFileName().toString();
+    var name= entryName(f, o.program());
     var weight= weightOf(i.line());
     var wins= globs.stream().filter(g -> g.matches(o.extension())).allMatch(g -> g.weight() < weight);
     var built= Util.lines(data("mime/globs2")).contains(weight+":"+i.type()+":*."+o.extension().name());
@@ -246,18 +244,17 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   public Obstacles obstacles(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return obstacles(commitPlan(f, icons)); }
   private static Obstacles obstacles(Plan plan){
     var fixed= Stream.of(data("mime"), data("mime/application"), data("applications/mimeinfo.cache"), madeFile());
-    var changed= Stream.concat(plan.write().keySet().stream(), plan.delete().stream()).flatMap(p -> Stream.of(p, p.getParent()));
-    var notWritable= Stream.concat(fixed, changed).filter(p -> !Util.changeable(p));
+    var paths= Stream.concat(plan.write().keySet().stream(), plan.delete().stream()).flatMap(p -> Stream.of(p, p.getParent()));
+    var notWritable= Stream.concat(fixed, paths).filter(p -> !Util.changeable(p));
     var undecodable= Stream.concat(choiceFiles().stream(), Stream.of(data("applications/mimeinfo.cache"))).filter(p -> !decodable(p));
     return new Obstacles(Stream.concat(notWritable, undecodable).distinct().toList(), plan.blocked());
   }
-  public Obstacles commit(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return changed(commitPlan(f, icons)); }
-  public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ return changed(releasePlan(f, gone, programs)); }
-  private static Obstacles changed(Plan plan){
+  public Obstacles commit(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return carried(commitPlan(f, icons)); }
+  public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ return carried(releasePlan(f, gone, programs)); }
+  private static Obstacles carried(Plan plan){
     var res= obstacles(plan);
     if (!res.none()){ return res; }
     applied(plan);
-    refreshed(plan);
     return res;
   }
   private static Plan commitPlan(FamilyId f, Map<Objective,List<byte[]>> pictures){
@@ -277,7 +274,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var families= losing(i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective()));
     families.put(f, next);
     var leaving= departing(families);
-    var entries= objectives.stream().collect(Collectors.toMap(o -> typeOf(f, o.extension()), o -> entryFile(f, o.program()).getFileName().toString()));
+    var entries= objectives.stream().collect(Collectors.toMap(o -> typeOf(f, o.extension()), o -> entryName(f, o.program())));
     var edits= rewritten(c -> chosenLine(c, leaving, entries));
     var foreign= Files.exists(packageFile(f)) && !ownPackage(f, packageFile(f));
     var blocked= exts.stream().filter(e -> foreign || globs.stream().anyMatch(g -> g.weight() >= 100 && g.matches(e))).toList();
@@ -317,7 +314,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   private static LinkedHashMap<String,Path> runners(FamilyId f, Set<FamilyId> families, Set<Path> programs){
     var res= new LinkedHashMap<String,Path>();
     for (var g : families){
-      declared(g).stream().map(i -> i.objective().program()).filter(p -> g.equals(f) || programs.contains(p)).forEach(p -> res.put(entryFile(g, p).getFileName().toString(), p));
+      declared(g).stream().map(i -> i.objective().program()).filter(p -> g.equals(f) || programs.contains(p)).forEach(p -> res.put(entryName(g, p), p));
     }
     return res;
   }
@@ -325,14 +322,16 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var types= opens(entry).toList();
     var left= types.stream().filter(leaves.negate()).toList();
     if (left.size() == types.size()){ return Optional.empty(); }
-    var line= "MimeType="+Util.join(left.stream().map(t -> t+";"), "", "", "");
-    return Optional.of(Util.utf8(Util.join(Util.lines(entry).stream().map(x -> x.startsWith("MimeType=") ? line : x), "", "\n", "\n")));
+    var line= "MimeType="+Util.join(left.stream().map(t -> t+";"), "", "");
+    return Optional.of(Util.utf8(Util.join(Util.lines(entry).stream().map(x -> x.startsWith("MimeType=") ? line : x), "\n", "\n")));
   }
   private static boolean covered(String type, List<Glob> globs, Predicate<Extension> gone){
     return globs.stream().filter(g -> g.type().equals(type)).map(Glob::extension).flatMap(Optional::stream).allMatch(gone);
   }
   private static Set<String> entryNames(Map<FamilyId,List<Item>> families){
-    return families.entrySet().stream().flatMap(e -> e.getValue().stream().map(i -> entryFile(e.getKey(), i.objective().program()).getFileName().toString())).collect(Collectors.toUnmodifiableSet());
+    return families.entrySet().stream().flatMap(LinuxAssociations::entryNames).collect(Collectors.toUnmodifiableSet());
+  }
+  private static Stream<String> entryNames(Map.Entry<FamilyId,List<Item>> family){ return family.getValue().stream().map(i -> entryName(family.getKey(), i.objective().program()));
   }
   private static Optional<String> unchosen(Choice c, Set<String> leaving, Set<String> systemTypes, Set<String> runners, Set<String> deleted){
     if (leaving.contains(c.key())){ return Optional.empty(); }
@@ -359,7 +358,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   }
   public List<FamilyId> families(){
     var names= Stream.of(data("mime/packages"), data("applications")).flatMap(d -> Util.entries(d).stream()).map(p -> familyFile.matcher(p.getFileName().toString()));
-    return names.filter(Matcher::matches).map(m -> m.group(1)).flatMap(n -> FamilyId.read(n).stream()).toList();
+    return names.filter(Matcher::matches).map(m -> m.group(1)).distinct().flatMap(n -> FamilyId.read(n).stream()).toList();
   }
   private static Plan plan(Map<FamilyId,List<Item>> families, Map<Path,byte[]> icons, Map<Path,byte[]> edits, List<Extension> blocked){
     var wanted= new LinkedHashMap<Path,byte[]>(icons);
@@ -396,22 +395,20 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     reindexed(touched);
     tidy();
     kde().ifPresent(k -> run.accept(List.of(k)));
-  }
-  private static boolean isPackage(Path p){ return p.getFileName().toString().matches(library+"_[a-z]+[.]xml"); }
-  private static Optional<String> kde(){ return Optional.ofNullable(env.apply("KDE_SESSION_VERSION")).map(v -> "kbuildsycoca"+v); }
-  private static void refreshed(Plan plan){
     var deleted= plan.delete().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
     var theme= data("icons/hicolor");
     if (Files.isDirectory(theme)){ Util.ofV(() -> Files.setLastModifiedTime(theme, FileTime.fromMillis(Math.max(System.currentTimeMillis(), Files.getLastModifiedTime(theme).toMillis() + 1000)))); }
     start.accept(List.of("sh", "-c", nudges, "sh", String.join(" ", deleted)));
   }
+  private static boolean isPackage(Path p){ return p.getFileName().toString().matches(library+"_[a-z]+[.]xml"); }
+  private static Optional<String> kde(){ return Optional.ofNullable(env.apply("KDE_SESSION_VERSION")).map(v -> "kbuildsycoca"+v); }
   private static Map<Path,byte[]> rewritten(Function<Choice,Optional<String>> rewrite){
     var res= new LinkedHashMap<Path,byte[]>();
     var all= choices();
     for (var file : choiceFiles()){
       var before= all.stream().filter(c -> c.file().equals(file)).toList();
       var after= before.stream().map(rewrite).flatMap(Optional::stream).toList();
-      if (!after.equals(before.stream().map(Choice::line).toList())){ res.put(file, Util.utf8(Util.join(after, "", "\n", "\n"))); }
+      if (!after.equals(before.stream().map(Choice::line).toList())){ res.put(file, Util.utf8(Util.join(after, "\n", "\n"))); }
     }
     return res;
   }
@@ -429,7 +426,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
 <?xml version="1.0" encoding="UTF-8"?>
 <mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
 %s</mime-info>
-""".formatted(Util.join(items.stream().map(i -> i.line()+"\n"), "", "", ""));
+""".formatted(Util.join(items.stream().map(i -> i.line()+"\n"), "", ""));
   }
   public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
   private static List<Item> declared(FamilyId f){
@@ -459,7 +456,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   }
   private static int weightOf(String line){ return weightAttribute.matcher(line).results().map(r -> Integer.parseInt(r.group(1))).findFirst().orElse(0); }
   private static boolean ownPackage(FamilyId f, Path pack){
-    var types= typeAttribute.matcher(Util.join(Util.lines(pack), "", "\n", "")).results().map(r -> Util.lower(r.group(1))).toList();
+    var types= typeAttribute.matcher(Util.join(Util.lines(pack), "\n", "")).results().map(r -> Util.lower(r.group(1))).toList();
     return !types.isEmpty() && types.stream().allMatch(t -> t.startsWith(typesOf(f)));
   }
   static boolean marked(Path entry){ return new String(Util.content(entry), StandardCharsets.ISO_8859_1).lines().anyMatch(l -> l.startsWith(programKey)); }
@@ -493,7 +490,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   private static void recorded(String what){
     folder(own());
     var all= Util.lines(madeFile());
-    if (!all.contains(what)){ Util.write(madeFile(), Util.join(Util.push(all, what), "", "\n", "\n")); }
+    if (!all.contains(what)){ Util.write(madeFile(), Util.join(Util.push(all, what), "\n", "\n")); }
   }
   private static void folder(Path dir){
     if (Files.isDirectory(dir)){ return; }
@@ -516,6 +513,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   private static Path data(String folder){ return dataHome().resolve(folder); }
   private static Path own(){ return data(library); }
   private static Path packageFile(FamilyId f){ return data("mime/packages").resolve(library+"_"+f.name()+".xml"); }
+  private static String entryName(FamilyId f, Path program){ return entryFile(f, program).getFileName().toString(); }
   private static Path entryFile(FamilyId f, Path program){ return data("applications").resolve(library+"_"+f.name()+"_"+Util.hash(Util.bytes(program))+".desktop"); }
   private static Path launcher(FamilyId f, Path program){ return own().resolve(library+"_"+f.name()+"_"+Util.hash(Util.bytes(program))); }
   private static byte[] launcherText(Path program){ return Util.launcher(program, "\"$@\""); }
@@ -525,7 +523,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   private static String mimeType(FamilyId f, Extension e, String iconName, List<Glob> globs){
     var matching= globs.stream().filter(g -> g.matches(e)).toList();
     var weight= 1 + matching.stream().mapToInt(Glob::weight).max().orElse(49);
-    var subclass= Util.join(matching.stream().map(Glob::type).distinct().map(t -> "<sub-class-of type=\"%s\"/>".formatted(t)), "", "", "");
+    var subclass= Util.join(matching.stream().map(Glob::type).distinct().map(t -> "<sub-class-of type=\"%s\"/>".formatted(t)), "", "");
     return "  <mime-type type=\"%s\"><glob pattern=\"*.%s\" weight=\"%s\"/>%s<icon name=\"%s\"/><generic-icon name=\"%s\"/></mime-type>"
       .formatted(typeOf(f, e), e.name(), weight, subclass, iconName, iconName);
   }
@@ -540,8 +538,8 @@ Exec=%s %%f
 Terminal=false
 MimeType=%s
 %s%s
-%s""".formatted(f.name(), execArg(launcher(f, program).toString()), Util.join(mine.stream().map(i -> i.type()+";"), "", "", ""), programKey, Util.hex(program),
-      Util.join(mine.stream().map(i -> pictureKey+i.objective().extension().name()+"="+Util.hex(i.objective().picture())+"\n"), "", "", ""));
+%s""".formatted(f.name(), execArg(launcher(f, program).toString()), Util.join(mine.stream().map(i -> i.type()+";"), "", ""), programKey, Util.hex(program),
+      Util.join(mine.stream().map(i -> pictureKey+i.objective().extension().name()+"="+Util.hex(i.objective().picture())+"\n"), "", ""));
   }
   private static String execArg(String s){
     return ("\""+s.replaceAll("[\"`$\\\\]", "\\\\$0")+"\"").replace("%", "%%").replace("\\", "\\\\");

@@ -165,9 +165,9 @@ final class MacAssociations implements Desk{
     var contents= bundle.resolve("Contents");
     var resources= contents.resolve("Resources");
     var program= items.getFirst().objective().program();
-    var documents= Util.join(items.stream().map(i -> document(i.iconName(), i.type(), exports(f, i) ? "Owner" : "Alternate")), "", "", "");
-    var exported= Util.join(items.stream().filter(i -> exports(f, i)).map(i -> exported(i.type(), i.objective().extension().name(), i.iconName())), "", "", "");
-    var lines= "program "+Util.hex(program)+"\n"+Util.join(items.stream().map(i -> i.objective().extension().name()+" "+i.type()+" "+i.iconName()+" "+Util.hex(i.objective().picture())+"\n"), "", "", "");
+    var documents= Util.join(items.stream().map(i -> document(i.iconName(), i.type(), exports(f, i) ? "Owner" : "Alternate")), "", "");
+    var exported= Util.join(items.stream().filter(i -> exports(f, i)).map(i -> exported(i.type(), i.objective().extension().name(), i.iconName())), "", "");
+    var lines= "program "+Util.hex(program)+"\n"+Util.join(items.stream().map(i -> i.objective().extension().name()+" "+i.type()+" "+i.iconName()+" "+Util.hex(i.objective().picture())+"\n"), "", "");
     var icons= items.stream().map(Item::iconName).toList();
     Util.entries(resources).stream().filter(p -> p.getFileName().toString().endsWith(".icns") && !icons.contains(p.getFileName().toString())).forEach(p -> Util.ofV(() -> Files.delete(p)));
     items.stream().filter(i -> added.containsKey(i.iconName())).forEach(i -> Util.write(resources.resolve(i.iconName()), added.get(i.iconName())));

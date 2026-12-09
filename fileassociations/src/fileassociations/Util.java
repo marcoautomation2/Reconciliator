@@ -60,7 +60,7 @@ final class Util{
     if (isWindows()){ return Optional.of(Path.of(windowsString(bytes))).filter(Path::isAbsolute); }
     if (bytes[0] != '/'){ return Optional.empty(); }
     var raw= IntStream.range(0, bytes.length).mapToObj(i -> bytes[i] == '/' ? "/" : "%%%02X".formatted(bytes[i] & 0xff));
-    return Optional.of(Path.of(URI.create("file://"+join(raw, "", "", ""))));
+    return Optional.of(Path.of(URI.create("file://"+join(raw, "", ""))));
   }
   static byte[] windowsBytes(String s){
     var res= new byte[2*s.length()];
@@ -93,8 +93,8 @@ final class Util{
   }
   static byte[] utf8(String text){ return text.getBytes(StandardCharsets.UTF_8); }
   static void check(boolean ok, String msg){ if (!ok){ throw new IllegalArgumentException(msg); } }
-  static String join(Stream<?> parts, String start, String sep, String end){ return parts.map(String::valueOf).collect(Collectors.joining(sep, start, end)); }
-  static String join(List<?> parts, String start, String sep, String end){ return join(parts.stream(), start, sep, end); }
+  static String join(Stream<?> parts, String sep, String end){ return parts.map(String::valueOf).collect(Collectors.joining(sep, "", end)); }
+  static String join(List<?> parts, String sep, String end){ return join(parts.stream(), sep, end); }
   static <T> List<T> push(List<T> a, List<T> b){ return Stream.concat(a.stream(), b.stream()).toList(); }
   static <T> List<T> push(List<T> a, T b){ return Util.<T>push(a, List.of(b)); }
   static List<Path> entries(Path dir){
