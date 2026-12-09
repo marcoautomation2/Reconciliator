@@ -88,12 +88,18 @@ folders(){
 }
 sample(){
   awk '{ print $14 + $15, "cpu" }' /proc/$1/stat
+  awk '/^write_bytes:/ { print $2, "io" }' /proc/$1/io
+  cat /proc/$1/task/*/stat | awk '{ sub(/.*[)] /, "") } $1 == "D" { n++ } END { print n + 0, "d" }'
   for fd in $(for p in $1 $(mine '^gvfsd-'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
 }
-moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } (k in v) && $1 - v[k] > (k == "cpu" ? 12 : 0) { g=1 } END { exit !g }'; }
+moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } !(k in v) { next } k == "cpu" { c=$1 - v[k] > 12; next } k == "d" { w=w || $1 > 0 && v[k] > 0; next } $1 > v[k] { w=1 } END { exit w ? 0 : c ? 1 : 2 }'; }
 settled(){
-  old=$(sample $1); quiet=0
-  while [ $quiet -lt 3 ]; do sleep 0.5; new=$(sample $1); if moved "$old" "$new"; then quiet=0; else quiet=$((quiet+1)); fi; old=$new; done
+  old=$(sample $1); quiet=0; t=0
+  while [ $quiet -lt 3 ]; do
+    sleep 0.5; new=$(sample $1); moved "$old" "$new"
+    case $? in 0) quiet=0;; 1) t=$((t+1)); [ $t -gt 60 ] && quiet=$((quiet+1)) || quiet=0;; *) quiet=$((quiet+1));; esac
+    old=$new
+  done
 }
 ended(){
   kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
