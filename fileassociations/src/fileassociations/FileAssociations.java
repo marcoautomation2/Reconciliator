@@ -59,9 +59,8 @@ public record FileAssociations(
     var inEffect= desk.inEffect(familyId);
     var icons= new LinkedHashMap<Objective,List<byte[]>>();
     for (var o : objectives){
-      var wrong= Images.wrong(o.picture());
-      var icon= wrong.isPresent() ? Optional.<List<byte[]>>empty() : desk.madeIcon(this, o.picture());
-      if (icon.isEmpty()){ throw noPicture.of(familyId, o, wrong.orElse("can not be turned into an icon")); }
+      var icon= desk.madeIcon(this, o.picture());
+      if (icon.isEmpty()){ throw noPicture.of(familyId, o, Images.wrong(o.picture()).orElse("can not be turned into an icon")); }
       if (!inEffect.contains(o) || !Arrays.equals(Util.joined(icon.get()), desk.icon(familyId, o))){ icons.put(o, icon.get()); }
     }
     var todo= List.copyOf(icons.keySet());
@@ -74,18 +73,21 @@ public record FileAssociations(
   }
   public void releaseExtensions(FamilyId familyId, List<Extension> extensions){
     distinct(extensions);
-    locked(() -> released(familyId, extensions::contains));
+    locked(() -> released(familyId, programs(familyId), extensions::contains));
   }
-  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, programs(familyId).isEmpty() ? _ -> true : shared(familyId, _ -> true).stream().map(Objective::extension).toList()::contains)); }
-  private List<Objective> released(FamilyId familyId, Predicate<Extension> gone){
+  public void eradicateAll(FamilyId familyId){ locked(() -> eradicated(familyId)); }
+  private List<Objective> eradicated(FamilyId familyId){
     var programs= programs(familyId);
-    var leaving= shared(familyId, gone);
+    var all= shared(programs, _ -> true).stream().map(Objective::extension).toList();
+    return released(familyId, programs, programs.isEmpty() ? _ -> true : all::contains);
+  }
+  private List<Objective> released(FamilyId familyId, Set<Path> programs, Predicate<Extension> gone){
+    var leaving= shared(programs, gone);
     if (!leaving.isEmpty() || programs.isEmpty()){ able(familyId, leaving, desk.release(familyId, gone, programs)); }
     return leaving;
   }
   private Set<Path> programs(FamilyId familyId){ return desk.stored(familyId).stream().map(Objective::program).collect(Collectors.toUnmodifiableSet()); }
-  private List<Objective> shared(FamilyId familyId, Predicate<Extension> gone){
-    var programs= programs(familyId);
+  private List<Objective> shared(Set<Path> programs, Predicate<Extension> gone){
     return desk.families().stream().flatMap(g -> desk.stored(g).stream()).filter(o -> gone.test(o.extension()) && programs.contains(o.program())).distinct().sorted(Comparator.comparing(Objective::extension)).toList();
   }
   public List<Objective> associations(FamilyId familyId){ return locked(() -> desk.stored(familyId).stream().sorted(Comparator.comparing(Objective::extension)).toList()); }

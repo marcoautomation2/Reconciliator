@@ -752,13 +752,13 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertTrue(Files.exists(foreign));
   }
   @Test void theRefreshIsStillTheLatestAfterItEndedAProgramAndReadItsSidePane(){
-    var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
+    var functions= LinuxAssociations.refreshScript.substring(LinuxAssociations.refreshScript.indexOf('\n') + 1, LinuxAssociations.refreshScript.indexOf("\nqueue="));
     var script= functions+"\nsleep 100 & p=$!\nqueue='"+rig.root.resolve("queue")+"'; ticket='1 2'; echo \"$ticket\" > \"$queue\"\nended $p; tree thunar; latest && echo latest\n";
     var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
     assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
   }
   private String script(String body, String... env){
-    var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
+    var functions= LinuxAssociations.refreshScript.substring(LinuxAssociations.refreshScript.indexOf('\n') + 1, LinuxAssociations.refreshScript.indexOf("\nqueue="));
     var pb= new ProcessBuilder("sh", "-c", functions+"\n"+body).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD);
     for (var i= 0; i < env.length; i += 2){ pb.environment().put(env[i], env[i + 1]); }
     var p= Util.of(pb::start);
@@ -824,7 +824,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertEquals("2 0 0\n", script("moved '7 d' '7 d'; a=$?; moved '7 d' '9 d'; b=$?; moved '0 d' '4 d'; echo $a $b $?"));
   }
   @Test void theRefreshLocksItsRuntimeFolderEvenWithAHomeThatCanNotBeOpened() throws Exception{
-    var first= LinuxAssociations.nudges.substring(0, LinuxAssociations.nudges.indexOf('\n') + 1);
+    var first= LinuxAssociations.refreshScript.substring(0, LinuxAssociations.refreshScript.indexOf('\n') + 1);
     var pb= new ProcessBuilder("sh", "-c", first+"flock 9 && touch '"+tmp.resolve("locked")+"'\n");
     pb.environment().put("HOME", tmp.resolve("missing").toString());
     pb.environment().put("XDG_RUNTIME_DIR", tmp.toString());
@@ -844,7 +844,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertTrue(System.nanoTime() - t0 < 30_000_000_000L);
   }
   @Test void eachSettingThatANudgeFlipsEndsAtTheValueOfThePerson(){
-    var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
+    var functions= LinuxAssociations.refreshScript.substring(LinuxAssociations.refreshScript.indexOf('\n') + 1, LinuxAssociations.refreshScript.indexOf("\nqueue="));
     var fakes= """
       D='%s'
       path(){ case "$1" in org.gtk.gtk4.Settings.FileChooser) echo /org/gtk/gtk4/settings/file-chooser/;; org.gtk.Settings.FileChooser) echo /org/gtk/settings/file-chooser/;; org.mate.caja.preferences) echo /org/mate/caja/preferences/;; org.gnome.shell.extensions.ding) echo /org/gnome/shell/extensions/ding/;; io.elementary.files.preferences) echo /io/elementary/files/preferences/;; *) return 1;; esac; }

@@ -47,8 +47,8 @@ final class WindowsAssociations implements Desk{
   public byte[] icon(FamilyId f, Objective o){ return Util.content(Util.one(declared(f).stream().filter(i -> i.objective().equals(o))).iconFile()); }
   private static boolean inEffect(Item i){
     var command= value(classes+i.progId()+"\\shell\\open\\command", "").equals(Optional.of(openCommand(i.objective().program())));
-    var chosen= choice(dotted(i.objective().extension())).filter(p -> libraryName(p) && marked(p)).flatMap(WindowsAssociations::item).map(Item::objective);
-    return chosen.equals(Optional.of(i.objective())) && command;
+    var choiceObjective= choice(dotted(i.objective().extension())).filter(p -> libraryName(p) && marked(p)).flatMap(WindowsAssociations::item).map(Item::objective);
+    return choiceObjective.equals(Optional.of(i.objective())) && command;
   }
   static Optional<String> choice(String ext){ return userChoices(ext).flatMap(k -> progIdIn(k).stream()).findFirst().or(() -> value("HKEY_CLASSES_ROOT\\"+ext, "")); }
   private static Optional<String> progIdIn(String userChoice){ return value(userChoice.endsWith("Latest") ? userChoice+"\\ProgId" : userChoice, "ProgId"); }
@@ -93,11 +93,12 @@ final class WindowsAssociations implements Desk{
     return res;
   }
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
-    var mine= mine(f, gone, programs);
-    var chosen= chosen(gone, choiceNames(mine, programs));
-    if (mine.isEmpty() && chosen.isEmpty() && openedWith(gone, programs).isEmpty()){ return new Obstacles(List.of(), List.of()); }
-    var res= releaseObstacles(gone, programs, mine, chosen);
-    if (res.none()){ released(gone, programs, mine, chosen); }
+    var leavingProgIds= leavingProgIds(f, gone, programs);
+    var userChoiceKeys= userChoiceKeys(gone, choiceNames(leavingProgIds, programs));
+    var opened= openedWith(gone, programs);
+    if (leavingProgIds.isEmpty() && userChoiceKeys.isEmpty() && opened.isEmpty()){ return new Obstacles(List.of(), List.of()); }
+    var res= releaseObstacles(leavingProgIds, userChoiceKeys, opened);
+    if (res.none()){ released(leavingProgIds, userChoiceKeys, opened); }
     return res;
   }
   private void committed(FamilyId f, Map<Objective,List<byte[]>> icons){
@@ -127,28 +128,27 @@ final class WindowsAssociations implements Desk{
     previous.ifPresent(p -> res.add(new Entry(classes+progId, previousValue, p)));
     return List.copyOf(res);
   }
-  private static Obstacles releaseObstacles(Predicate<Extension> gone, Set<Path> programs, List<String> mine, List<String> chosen){
-    var opened= openedWith(gone, programs).stream().map(Entry::key);
-    var keys= Stream.concat(chosen.stream(), opened).map(WindowsAssociations::extensionAt);
-    var exts= Stream.concat(mine.stream().map(WindowsAssociations::extensionOf), keys).distinct();
-    var blocked= exts.filter(e -> !ableToRelease(e, mine, chosen)).toList();
+  private static Obstacles releaseObstacles(List<String> leavingProgIds, List<String> userChoiceKeys, List<Entry> opened){
+    var keys= Stream.concat(userChoiceKeys.stream(), opened.stream().map(Entry::key)).map(WindowsAssociations::extensionAt);
+    var exts= Stream.concat(leavingProgIds.stream().map(WindowsAssociations::extensionOf), keys).distinct();
+    var blocked= exts.filter(e -> !ableToRelease(e, leavingProgIds, userChoiceKeys)).toList();
     return new Obstacles(ownNotWritable(), blocked);
   }
-  private static boolean ableToRelease(Extension e, List<String> mine, List<String> chosen){
+  private static boolean ableToRelease(Extension e, List<String> leavingProgIds, List<String> userChoiceKeys){
     var ext= dotted(e);
     var keys= Stream.of(classes+ext, classes+ext+"\\OpenWithProgids", toasts, fileExts+ext+"\\OpenWithProgids", fileExts+ext+"\\OpenWithList").allMatch(WindowsAssociations::writable);
-    var progIds= mine.stream().filter(p -> extensionOf(p).equals(e)).map(p -> classes+p);
-    var choices= chosen.stream().filter(k -> Util.lower(k).startsWith(Util.lower(fileExts+ext+"\\")));
+    var progIds= leavingProgIds.stream().filter(p -> extensionOf(p).equals(e)).map(p -> classes+p);
+    var choices= userChoiceKeys.stream().filter(k -> Util.lower(k).startsWith(Util.lower(fileExts+ext+"\\")));
     return keys && plain(ext) && Stream.concat(progIds, choices).flatMap(k -> tree(k).stream()).allMatch(WindowsAssociations::deletable);
   }
-  private void released(Predicate<Extension> gone, Set<Path> programs, List<String> mine, List<String> chosen){
-    chosen.forEach(WindowsAssociations::deleteKey);
-    openedWith(gone, programs).forEach(v -> deleteValue(v.key(), v.name()));
-    mine.forEach(WindowsAssociations::dropped);
+  private void released(List<String> leavingProgIds, List<String> userChoiceKeys, List<Entry> opened){
+    userChoiceKeys.forEach(WindowsAssociations::deleteKey);
+    opened.forEach(v -> deleteValue(v.key(), v.name()));
+    leavingProgIds.forEach(WindowsAssociations::dropped);
     tidyIcons();
     notifyShell.run();
   }
-  private static List<String> mine(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+  private static List<String> leavingProgIds(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var shared= libraryProgIds().stream().filter(p -> !p.startsWith(f.name()+".") && runs(classes+p).filter(programs::contains).isPresent());
     return Stream.concat(progIds(f).stream().filter(p -> gone.test(extensionOf(p)) || item(p).isEmpty()), shared.filter(p -> gone.test(extensionOf(p)))).toList();
   }
@@ -170,7 +170,7 @@ final class WindowsAssociations implements Desk{
   private static List<String> extKeys(Predicate<Extension> gone){
     return subkeys(fileExts.substring(0, fileExts.length() - 1)).stream().filter(k -> k.startsWith(".") && Extension.read(k.substring(1)).filter(gone).isPresent()).toList();
   }
-  private static List<String> chosen(Predicate<Extension> gone, List<String> names){
+  private static List<String> userChoiceKeys(Predicate<Extension> gone, List<String> names){
     var lowNames= names.stream().map(Util::lower).toList();
     return extKeys(gone).stream().flatMap(WindowsAssociations::userChoices).filter(k -> progIdIn(k).map(Util::lower).filter(lowNames::contains).isPresent()).toList();
   }

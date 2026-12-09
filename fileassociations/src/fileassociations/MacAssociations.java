@@ -38,7 +38,7 @@ final class MacAssociations implements Desk{
   private static final int cfUtf8= 0x08000100;
   private static final Path nowhere= Path.of("/");
   public List<Objective> inEffect(FamilyId f){ return declared(f).stream().filter(MacAssociations::holds).map(Item::objective).toList(); }
-  private static boolean holds(Item i){ return holder.apply(i.objective().extension().name()).map(MacAssociations::items).filter(h -> h.stream().map(Item::objective).anyMatch(i.objective()::equals)).isPresent(); }
+  private static boolean holds(Item i){ return holder.apply(i.objective().extension().name()).stream().flatMap(h -> items(h).stream()).map(Item::objective).anyMatch(i.objective()::equals); }
   public byte[] icon(FamilyId f, Objective o){
     var b= bundle(f, o.program());
     return Util.content(b.resolve("Contents/Resources").resolve(Util.one(items(b).stream().filter(i -> i.objective().equals(o))).iconName()));
@@ -55,14 +55,16 @@ final class MacAssociations implements Desk{
   private static List<Path> bundles(FamilyId f){ return bundles().stream().filter(b -> familyOf(b).equals(f)).toList(); }
   private static FamilyId familyOf(Path bundle){ return familyIn(bundle).orElseThrow(); }
   private static Path objectivesFile(Path bundle){ return bundle.resolve("Contents/Resources/objectives.txt"); }
-  static List<String> objectives(Path bundle){ return Util.lines(objectivesFile(bundle)); }
+  static List<String> objectiveLines(Path bundle){ return Util.lines(objectivesFile(bundle)); }
   private static Path bundle(FamilyId f, Path program){ return own().resolve(library+"_"+f.name()+"_"+Util.hash(Util.bytes(program))+".app"); }
   private static String identifier(Path bundle){ return library+"."+familyOf(bundle).name()+"."+bundle.getFileName().toString().replaceFirst("[.]app$", "").replaceFirst(".*_", ""); }
   private static String identifiers(FamilyId f){ return library+"."+f.name()+"."; }
   static Optional<Path> programIn(List<String> lines){ return lines.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().flatMap(m -> Util.unhex(m.group(1))); }
   private static List<Item> items(Path bundle){
-    var lines= objectives(bundle);
-    return programIn(lines).map(p -> lines.stream().map(itemLine::matcher).filter(Matcher::matches).flatMap(m -> item(p, m).stream()).toList()).orElse(List.of());
+    var lines= objectiveLines(bundle);
+    var program= programIn(lines);
+    if (program.isEmpty()){ return List.of(); }
+    return lines.stream().map(itemLine::matcher).filter(Matcher::matches).flatMap(m -> item(program.get(), m).stream()).toList();
   }
   private static Optional<Item> item(Path program, Matcher m){
     var e= Extension.read(m.group(1));
@@ -97,8 +99,7 @@ final class MacAssociations implements Desk{
     return type.map(t -> otherTags(t, o.extension())).orElse(List.of()).stream().anyMatch(t -> !set.contains(t));
   }
   private static List<String> otherTags(String type, Extension e){ return tags.apply(type).stream().map(Util::lower).filter(t -> !t.equals(e.name())).toList(); }
-  private static Obstacles releaseObstacles(FamilyId f, Map<Path,List<Item>> remaining){
-    var leaving= leaving(remaining);
+  private static Obstacles releaseObstacles(FamilyId f, Map<Path,List<Item>> remaining, List<Item> leaving){
     var types= leaving.stream().map(Item::type).toList();
     var shaped= handlersShaped(storedHandlers());
     var blocked= leaving.stream().filter(i -> !shaped || !types.containsAll(otherTags(i.type(), i.objective().extension()))).map(i -> i.objective().extension()).distinct().toList();
@@ -109,13 +110,13 @@ final class MacAssociations implements Desk{
     for (var b : bundles(f)){
       var items= items(b);
       var rest= items.stream().filter(i -> !gone.test(i.objective().extension())).toList();
-      var named= objectives(b).stream().map(itemLine::matcher).filter(Matcher::matches).flatMap(m -> Extension.read(m.group(1)).stream());
+      var named= objectiveLines(b).stream().map(itemLine::matcher).filter(Matcher::matches).flatMap(m -> Extension.read(m.group(1)).stream());
       if (items.isEmpty() && named.allMatch(gone) || rest.size() != items.size()){ res.put(b, rest); }
     }
     return res;
   }
-  private static List<Item> leaving(Map<Path,List<Item>> remaining){ return remaining.entrySet().stream().flatMap(MacAssociations::gone).toList(); }
-  private static Stream<Item> gone(Map.Entry<Path,List<Item>> rest){ return items(rest.getKey()).stream().filter(i -> !rest.getValue().contains(i)); }
+  private static List<Item> leaving(Map<Path,List<Item>> remaining){ return remaining.entrySet().stream().flatMap(MacAssociations::goneItems).toList(); }
+  private static Stream<Item> goneItems(Map.Entry<Path,List<Item>> rest){ return items(rest.getKey()).stream().filter(i -> !rest.getValue().contains(i)); }
   private static List<Path> notWritable(FamilyId f, Set<Path> changed){
     var bundles= Stream.concat(bundles(f).stream(), changed.stream()).flatMap(b -> Util.tree(b).stream().filter(Files::isDirectory));
     var places= Stream.concat(Stream.of(own(), previous(f)), bundles);
@@ -132,8 +133,9 @@ final class MacAssociations implements Desk{
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var remaining= remaining(f, gone, programs);
     if (remaining.isEmpty()){ return new Obstacles(List.of(), List.of()); }
-    var res= releaseObstacles(f, remaining);
-    if (res.none()){ released(f, remaining); }
+    var leaving= leaving(remaining);
+    var res= releaseObstacles(f, remaining, leaving);
+    if (res.none()){ released(f, remaining, leaving); }
     return res;
   }
   private static Item fresh(FamilyId f, Objective o, byte[] icns){ return new Item(o, systemType(o.extension()).map(SystemType::type).orElse(identifiers(f)+o.extension().name()), Util.hash(icns)+".icns"); }
@@ -145,16 +147,14 @@ final class MacAssociations implements Desk{
     var current= declared(f);
     var next= Stream.concat(current.stream().filter(i -> !exts.contains(i.objective().extension())), fresh.stream()).toList();
     var touched= Stream.concat(objectives.stream(), current.stream().map(Item::objective).filter(o -> exts.contains(o.extension()))).map(o -> bundle(f, o.program())).distinct().toList();
-    var added= new LinkedHashMap<String,byte[]>();
-    fresh.forEach(i -> added.put(i.iconName(), icons.get(i.objective()).getFirst()));
-    touched.forEach(b -> bundled(f, b, itemsOf(f, b, next), added));
+    touched.forEach(b -> bundled(f, b, itemsOf(f, b, next), icons));
     losing.forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
     var handlers= new LinkedHashMap<String,String>();
     fresh.forEach(i -> handlers.put(i.type(), identifier(bundle(f, i.objective().program()))));
     choose(f, handlers);
   }
-  private void released(FamilyId f, Map<Path,List<Item>> remaining){
-    var types= leaving(remaining).stream().map(i -> Util.lower(i.type())).collect(Collectors.toUnmodifiableSet());
+  private void released(FamilyId f, Map<Path,List<Item>> remaining, List<Item> leaving){
+    var types= leaving.stream().map(i -> Util.lower(i.type())).collect(Collectors.toUnmodifiableSet());
     var roles= remaining.keySet().stream().map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
     var emptied= remaining.keySet().stream().filter(b -> remaining.get(b).isEmpty()).map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
     remaining.forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
@@ -162,7 +162,7 @@ final class MacAssociations implements Desk{
     if (Files.isDirectory(own()) && Util.entries(own()).isEmpty()){ Util.ofV(() -> Files.delete(own())); }
     Util.req(reload);
   }
-  private static void bundled(FamilyId f, Path bundle, List<Item> items, Map<String,byte[]> added){
+  private static void bundled(FamilyId f, Path bundle, List<Item> items, Map<Objective,List<byte[]>> icns){
     if (items.isEmpty()){ removed(f, bundle); return; }
     var contents= bundle.resolve("Contents");
     var resources= contents.resolve("Resources");
@@ -172,7 +172,7 @@ final class MacAssociations implements Desk{
     var lines= "program "+Util.hex(program)+"\n"+Util.join(items.stream().map(i -> i.objective().extension().name()+" "+i.type()+" "+i.iconName()+" "+Util.hex(i.objective().picture())+"\n"), "", "");
     var icons= items.stream().map(Item::iconName).toList();
     Util.entries(resources).stream().filter(p -> p.getFileName().toString().endsWith(".icns") && !icons.contains(p.getFileName().toString())).forEach(p -> Util.ofV(() -> Files.delete(p)));
-    items.stream().filter(i -> added.containsKey(i.iconName())).forEach(i -> Util.write(resources.resolve(i.iconName()), added.get(i.iconName())));
+    items.stream().filter(i -> icns.containsKey(i.objective())).forEach(i -> Util.write(resources.resolve(i.iconName()), icns.get(i.objective()).getFirst()));
     Util.write(resources.resolve("objectives.txt"), lines);
     Util.write(contents.resolve("Info.plist"), plist(f, identifier(bundle), documents, exported));
     var script= contents.resolve("MacOS").resolve(f.name());

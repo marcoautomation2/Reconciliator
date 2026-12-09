@@ -180,7 +180,7 @@ final class Rig implements AutoCloseable{
   }
   Optional<Path> opener(Extension e){
     if (Util.isWindows()){ return WindowsAssociations.choice("."+e.name()).flatMap(p -> WindowsAssociations.runs("HKEY_CLASSES_ROOT\\"+p)); }
-    if (Rig.isMac()){ return holder(e.name()).flatMap(b -> b.startsWith(MacAssociations.own()) ? MacAssociations.programIn(MacAssociations.objectives(b)) : Optional.of(b)); }
+    if (Rig.isMac()){ return holder(e.name()).flatMap(b -> b.startsWith(MacAssociations.own()) ? MacAssociations.programIn(MacAssociations.objectiveLines(b)) : Optional.of(b)); }
     var type= LinuxAssociations.allGlobs().stream().filter(g -> g.matches(e)).max(Comparator.comparingInt(LinuxAssociations.Glob::weight)).map(LinuxAssociations.Glob::type);
     return type.flatMap(Rig::defaultEntry).flatMap(p -> LinuxAssociations.marked(p) ? LinuxAssociations.programOf(Util.lines(p)) : Util.lines(p).stream().filter(l -> l.startsWith("Exec=")).findFirst().map(l -> Path.of(l.substring(5).split(" ")[0])));
   }
