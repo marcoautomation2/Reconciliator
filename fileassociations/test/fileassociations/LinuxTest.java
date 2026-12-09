@@ -322,8 +322,8 @@ X-FileAssociations-Picture-fassoctwo=%s
       rig.fa(true).eradicateAll(familyId);
     }
     var mime= "update-mime-database";
-    assertEquals(List.of(mime, mime, "kbuildsycoca5", mime, "kbuildsycoca5", mime, mime, "kbuildsycoca5", mime, "kbuildsycoca5",
-      mime, mime, "kbuildsycoca6", mime, "kbuildsycoca6", mime, mime, "kbuildsycoca6", mime, "kbuildsycoca6"), rig.ran);
+    assertEquals(List.of(mime, "kbuildsycoca5", mime, "kbuildsycoca5", mime, "kbuildsycoca5", mime, "kbuildsycoca5",
+      mime, "kbuildsycoca6", mime, "kbuildsycoca6", mime, "kbuildsycoca6", mime, "kbuildsycoca6"), rig.ran);
     rig.ran.clear();
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), rig.ran);
@@ -332,7 +332,7 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.variables.put("XDG_CURRENT_DESKTOP", "KDE");
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
     rig.fa(true).eradicateAll(familyId);
-    assertEquals(List.of("update-mime-database", "update-mime-database", "update-mime-database"), rig.ran);
+    assertEquals(List.of("update-mime-database", "update-mime-database"), rig.ran);
   }
   @Test void theIndexOfProgramsGetsAndLosesOnlyTheLinesOfTheLibrary(){
     var o= rig.objective(two, "editor", 1);
@@ -768,6 +768,47 @@ X-FileAssociations-Picture-fassoctwo=%s
       assertEquals(sub.toRealPath()+"\n", out);
     }
     assertEquals(real.toRealPath()+"\n", read(tmp.resolve("searched")));
+  }
+  @Test void anEntryByHandWhoseExecHoldsANulByteIsSkipped(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    Util.write(home("applications/userapp-nul.desktop"), "[Desktop Entry]\nType=Application\nName=nul\nExec=/tmp/a\u0000b %f\nMimeType=text/plain;\n");
+    rig.fa(true).releaseExtensions(familyId, List.of(one));
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    Util.ofV(() -> Files.delete(home("applications/userapp-nul.desktop")));
+  }
+  @Test void onlyRelativeNormalizedLinesOfTheMadeFileAreUsed() throws Exception{
+    var outside= Files.createDirectories(tmp.resolve("outside"));
+    var up= Files.createDirectories(rig.root.resolve("up"));
+    rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
+    var made= home("fileassociations/made.txt");
+    Util.write(made, read(made)+outside+"\n../../up\n");
+    rig.fa(true).eradicateAll(familyId);
+    assertTrue(Files.isDirectory(outside));
+    assertTrue(Files.isDirectory(up));
+  }
+  @Test void aSetWhoseFilesAreInPlaceButNotInEffectIsAppliedAgain(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    var globs= home("mime/globs2");
+    var built= read(globs);
+    Util.write(globs, "");
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    assertEquals(built, read(globs));
+  }
+  @Test void associationsWaitsForTheLock() throws Exception{
+    var held= new java.util.concurrent.CountDownLatch(1);
+    var release= new java.util.concurrent.CountDownLatch(1);
+    var holder= new Thread(() -> FileAssociations.locked(() -> { held.countDown(); try{ return release.await(30, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e){ throw new Error(e); } }));
+    holder.start();
+    held.await();
+    var reader= new Thread(() -> rig.fa(true).associations(familyId));
+    reader.start();
+    reader.join(500);
+    assertTrue(reader.isAlive());
+    release.countDown();
+    reader.join();
+    holder.join();
   }
   @Test void aThreadThatWaitsOnTheDiskWithNoProgressIsNotBusy(){
     assertEquals("2 0 0\n", script("moved '7 d' '7 d'; a=$?; moved '7 d' '9 d'; b=$?; moved '0 d' '4 d'; echo $a $b $?"));
