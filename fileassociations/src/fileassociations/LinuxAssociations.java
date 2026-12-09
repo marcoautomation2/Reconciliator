@@ -96,7 +96,6 @@ settled(){
   while [ $quiet -lt 3 ]; do sleep 0.5; new=$(sample $1); if moved "$old" "$new"; then quiet=0; else quiet=$((quiet+1)); fi; old=$new; done
 }
 ended(){
-  settled $1
   kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
 }
 started(){
@@ -114,7 +113,7 @@ environ(){ tr '\\0' '\\n' < /proc/$1/environ; }
 arguments(){ tr '\\0' '\\n' < /proc/$1/cmdline | sed -n '2,$p'; }
 restarted(){
   for p in $(mine -x "$1"); do
-    e=$(environ $p); a=$(arguments $p); ended $p; sleep 1
+    e=$(environ $p); a=$(arguments $p); settled $p; ended $p; sleep 1
     mine -x "$1" || started "$1" "$e" "$a"
   done
 }
@@ -128,7 +127,7 @@ tree(){
 }
 reopened(){
   for p in $(mine -xi "$1"); do
-    e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(folders $p); ended $p; tree "$1" && f=
+    e=$(environ $p); a=$(arguments $p | grep '^-'); settled $p; f=$(folders $p); ended $p; tree "$1" && f=
     kill -0 $p && continue
     [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
     [ -n "$f" ] && started "$1" "$e" "$f"
@@ -143,7 +142,7 @@ forget(){
 }
 refresh(){
   nudge
-  reopened thunar; reopened nemo; restarted nemo-desktop; for p in $(mine -x cosmic-files-ap); do ended $p; done; reopened cosmic-files
+  reopened thunar; reopened nemo; restarted nemo-desktop; for p in $(mine -x cosmic-files-ap); do settled $p; ended $p; done; reopened cosmic-files
   if mine -x xfdesktop; then
     case "$(xfdesktop --version | head -n 1)" in
       *" 4.1"[0-8].*) restarted xfdesktop;;
