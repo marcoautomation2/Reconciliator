@@ -43,22 +43,26 @@ implicit(){ [ -z "$(echo user-db:user | DCONF_PROFILE=/dev/stdin dconf read "$(g
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
 idle(){ for p in $(mine -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do settled $p; done; }
 nudge(){
-  kept=
-  command -v dconf && idle && while read -r s k; do
-    v=$(gsettings get "$s" "$k"); case "$v" in true) o=false;; false) o=true;; *) continue;; esac
-    if implicit "$s" "$k"; then u=unset; else u=set; fi
-    gsettings set "$s" "$k" "$o"; back "$s" "$k" "$v" $u; kept="$kept$s $k $v $u$nl"
-  done <<END
+  r=
+  for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do
+    gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.List | grep -q "'reload'" || r=1
+  done
+  kept=$(command -v dconf >/dev/null && idle && { cat <<END
 org.mate.caja.preferences show-backup-files
 org.gnome.shell.extensions.ding show-link-emblem
 io.elementary.files.preferences show-local-thumbnails
 END
+  [ -z "$r" ] || echo org.gtk.gtk4.Settings.FileChooser show-hidden; } | while read -r s k; do
+    v=$(gsettings get "$s" "$k"); case "$v" in true) o=false;; false) o=true;; *) continue;; esac
+    if implicit "$s" "$k"; then u=unset; else u=set; fi
+    gsettings set "$s" "$k" "$o"; back "$s" "$k" "$v" $u; echo "$s $k $v $u"
+  done)
   dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
-  for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.Activate reload [] {}; done
-  [ -z "$kept" ] || { idle; printf %s "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done; }
+  [ -n "$r" ] || for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.Activate reload [] {}; done
+  [ -z "$kept" ] || { idle; printf '%s\\n' "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done; }
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
