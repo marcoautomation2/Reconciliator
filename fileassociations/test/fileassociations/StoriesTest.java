@@ -522,7 +522,7 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     return true;
   }
-  @Test void aSecondFamilyIdThatSetsTheSameObjectiveLeavesItToTheFirst(){
+  @Test void aSecondFamilyIdThatSetsTheSameObjectiveKeepsItForBothFamilyIds(){
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(otherFamilyId, List.of(o), List.of());
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());

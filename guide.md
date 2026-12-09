@@ -18,8 +18,8 @@ On Windows and macOS the library calls the system directly; start the calling pr
 After a calling program has set the extension `csv`:
 
 - every file whose name ends with `.csv` shows the icon that the calling program chose, on the desktop and in the file manager;
-- a file whose name ends with `.CSV` or `.Csv` can show the same icon; on Linux this is to be checked on each desk;
-- a double click on such a file starts the program that the calling program chose.
+- a file whose name ends with `.CSV` or `.Csv` shows the same icon;
+- a double click on a file whose name ends with `.csv`, `.CSV` or `.Csv` starts the program that the calling program chose.
 
 After the calling program has released `csv`, the files show the icon they had before; "Releasing" says which program a double click starts then.
 
@@ -220,8 +220,8 @@ Afterwards a double click on such a file starts none of those programs.
 On Linux a double click starts the program that opened those files before any `FamilyId` set the extension.
 On Windows, when the person had chosen a program by hand before, the desk asks the person which program to start instead.
 On macOS this is to be checked.
-`eradicateAll` ends with no change when the desk keeps no Objective for the `FamilyId`.
-`releaseExtensions` ends with no change when the desk keeps, under any `FamilyId`, no Objective for an extension of the list and a program of the `FamilyId`.
+`eradicateAll` ends with no change when the desk keeps nothing that the library made for the `FamilyId`.
+`releaseExtensions` ends with no change when the desk keeps nothing that the library made for the `FamilyId` for an extension of the list, and, under another `FamilyId`, no Objective for an extension of the list and a program of the `FamilyId`.
 The two calls end with NotAble, with no change, in these cases:
 
 - a file or folder that they must change can not be written;
@@ -239,9 +239,9 @@ A call that is not a change does not change the screen.
 
 | Desk | What the person notices |
 |---|---|
-| Linux with GNOME Files (GNOME, Ubuntu, Files on Hyprland) or Caja (MATE) | The open windows of the file manager show nothing for a moment, then draw their icons again, at the top of the folder and with no file selected; they do not close. With Caja, the icons of the desktop also disappear for a moment and then come back. |
+| Linux with GNOME Files (GNOME, Ubuntu, Files on Hyprland) or Caja (MATE) | The open windows of the file manager show nothing for a moment, then draw their icons again; they do not close. With GNOME Files 46 and earlier each window keeps its place in the folder and its selection; with later versions and with Caja each window shows the top of the folder with no file selected. With Caja, the icons of the desktop also disappear for a moment and then come back. |
 | Linux with Pantheon | The open windows of the file manager show nothing for a moment, then show a placeholder in place of each icon for a moment, then draw their icons again; they do not close. |
-| Linux with Thunar (Xfce, Sway, i3), Nemo (Cinnamon), PCManFM-Qt (LXQt) or COSMIC Files | After each copy, move or delete that the file manager runs has ended, each open window of the file manager closes, and each folder that was open opens again, in a window or in a tab. A folder does not open again when it is the home folder, a folder of the side pane (Desktop, Documents, Downloads, Music, Pictures, Videos, Templates, Public, the bookmarks, the roots of mounted removable volumes), a hidden folder or a folder that the person does not own; no folder opens again when the side pane of the file manager shows a tree of folders. A window may open at another position. With Nemo, PCManFM-Qt and COSMIC Files, the icons of the desktop disappear for up to about 2 seconds and then come back. With PCManFM-Qt, the whole screen goes black for a moment. With Xfce 4.18 the desktop program xfdesktop is ended and started again; with Xfce 4.20 and later the icons on the desktop change in place. |
+| Linux with Thunar (Xfce, Sway, i3), Nemo (Cinnamon), PCManFM-Qt (LXQt) or COSMIC Files | After each copy, move or delete that the file manager runs has ended, each open window of the file manager closes, and each folder that was open opens again, in a window or in a tab. A folder does not open again when it is the home folder, a folder of the side pane (Desktop, Documents, Downloads, Music, Pictures, Videos, Templates, Public, the bookmarks, the roots of mounted removable volumes), a hidden folder or a folder that the person does not own; no folder opens again when the side pane of the file manager shows a tree of folders. A window may open at another position. With Nemo, PCManFM-Qt and COSMIC Files, the icons of the desktop disappear for up to about 2 seconds and then come back. With PCManFM-Qt, the whole screen goes black for a moment. With Xfce the icons on the desktop change in place. |
 | Linux with KDE Plasma 5 or 6 | The picture of the desktop, the panels and the icons of the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
 | Windows | To be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
 | macOS | To be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
@@ -269,7 +269,7 @@ The seconds until the screen shows the new icons, measured after the first `setE
 | Debian with MATE | 1 | 1 |
 | elementary OS with Pantheon | 3 | 3 |
 | Files on Hyprland | 3.5 | 14.5 |
-| Ubuntu 24.04 with GNOME, this machine of the tests | 4 | 3.5 |
+| Ubuntu 26.04 with GNOME | 4 | 3.5 |
 
 On Linux, for up to about 15 seconds after `setExtensions`, the screen can show any icon for a file with that extension, in a window of the file manager or on the desktop: the generic icon of a file, or the earlier icon.
 On Linux each of these changes of the screen can happen a second time, from about 6 to about 15 seconds later.
