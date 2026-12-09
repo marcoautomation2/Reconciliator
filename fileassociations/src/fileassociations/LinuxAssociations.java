@@ -32,8 +32,9 @@ final class LinuxAssociations implements Desk{
   static Consumer<List<String>> run= Util::req;
   static Consumer<List<String>> start= cmd -> Util.of(() -> Util.processBuilder(cmd).start());
   static final String nudges= """
-exec >/dev/null 2>&1 9<"$HOME"
+exec >/dev/null 2>&1 9<"$XDG_RUNTIME_DIR"
 me=$(id -u)
+hm=$(realpath "$HOME")
 nl='
 '
 c=${XDG_CONFIG_HOME:-$HOME/.config}
@@ -57,7 +58,7 @@ END
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
   for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.Activate reload [] {}; done
-  [ -z "$kept" ] || { idle; printf %s "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done; }
+  [ -z "$kept" ] || { idle; printf %s "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done; }
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
@@ -71,28 +72,30 @@ watched(){
   for fd in /proc/$1/fd/*; do [ "$(readlink "$fd")" = anon_inode:inotify ] && sed -n 's/^inotify.* ino:\\([0-9a-f]*\\) sdev:\\([0-9a-f]*\\) .*/\\2 \\1/p' "/proc/$1/fdinfo/${fd##*/}"; done | sort -u | awk '{ a[$1]=a[$1] " " $2 } END { for (d in a) print d a[d] }'
 }
 net='^(nfs4?|cifs|smb3|smbfs|9p|ceph|afs|fuse([.].*)?)$'
-mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" -v net="$net" '$3 == d { for (i=7; $i != "-"; i++); if ($(i+1) !~ net) { r[NR]=$4; m[NR]=$5 } } END { for (a in r) { s=0; for (b in r) if (r[b] != r[a] && index(r[a], (r[b] == "/" ? "" : r[b]) "/") == 1) s=1; if (!s) print m[a] } }' /proc/self/mountinfo | unescaped; }
+mounted(){ awk -v d="$1" -v net="$net" '$3 == d { for (i=7; $i != "-"; i++); if ($(i+1) !~ net) { r[NR]=$4; m[NR]=$5 } } END { for (a in r) { s=0; for (b in r) if (r[b] != r[a] && index(r[a], (r[b] == "/" ? "" : r[b]) "/") == 1) s=1; if (!s) print m[a] } }' /proc/self/mountinfo | unescaped; }
 single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
 found(){
   r=$1; x=$2; shift 2; w=$#; set -- $(for v; do echo "-o -inum $v"; done); shift
-  { find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' & echo $!; wait; } | awk -v r="$(stat -c %d "$r")" -v w=$w 'NR == 1 { p=$1; next } $2 == r { print; if (++n == w) { system("kill " p); exit } }'
+  sh -c 'echo $$; exec "$@"' sh find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' | awk -v r="$(stat -c %d "$r")" -v w=$w 'NR == 1 { p=$1; next } $2 == r { print; if (++n == w) { system("kill " p); exit } }'
 }
 folders(){
-  k=$(places | while IFS= read -r p; do realpath -m -- "$p"; done)
+  k=$(places | while IFS= read -r p; do timeout 2 realpath -m -- "$p"; done)
+  hd=$(findmnt -n -o MAJ:MIN,FSTYPE -T "$hm" | awk -v net="$net" '$2 !~ net { print $1 }')
   watched $1 | while read d i; do
     n=; for v in $i; do case "$v" in [89a-f]???????????????) ;; *) n="$n $((0x$v))";; esac; done; [ -n "$n" ] || continue
-    h=; [ "$(findmnt -n -o MAJ:MIN,FSTYPE -T "$HOME" | awk -v net="$net" '$2 !~ net { print $1 }')" = "$((0x$d >> 20)):$((0x$d & 1048575))" ] && h=$(found "$HOME" "$nl" $n)
+    dv=$((0x$d >> 20)):$((0x$d & 1048575)); ms=$(mounted $dv); h=; x=$nl
+    [ "$hd" = "$dv" ] && [ "$(printf '%s\\n' "$ms" | grep -c .)" = 1 ] && { h=$(found "$hm" "$nl" $n); x=$hm; }
     l=$(for v in $n; do printf '%s\\n' "$h" | grep -q "^$v " || echo $v; done)
-    { [ -z "$h" ] || printf '%s\\n' "$h"; [ -z "$l" ] || mounted 0x$d | while IFS= read -r m; do found "$m" "$HOME" $l; done; } | single
+    { [ -z "$h" ] || printf '%s\\n' "$h"; [ -z "$l" ] || printf '%s\\n' "$ms" | grep . | while IFS= read -r m; do found "$m" "$x" $l; done; } | single
   done | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$f"; done
 }
 sample(){
   awk '{ print $14 + $15, "cpu" }' /proc/$1/stat
   awk '/^write_bytes:/ { print $2, "io" }' /proc/$1/io
-  cat /proc/$1/task/*/stat | awk '{ sub(/.*[)] /, "") } $1 == "D" { n++ } END { print n + 0, "d" }'
+  awk '/^State:/ { d=$2 == "D" } /^voluntary_ctxt_switches:/ && d { n+=$2 } END { print n + 0, "d" }' /proc/$1/task/*/status
   for fd in $(for p in $1 $(mine '^gvfsd-'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
 }
-moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } !(k in v) { next } k == "cpu" { c=$1 - v[k] > 12; next } k == "d" { w=w || $1 > 0 && v[k] > 0; next } $1 > v[k] { w=1 } END { exit w ? 0 : c ? 1 : 2 }'; }
+moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } !(k in v) { next } k == "cpu" { c=$1 - v[k] > 12; next } $1 > v[k] { w=1 } END { exit w ? 0 : c ? 1 : 2 }'; }
 settled(){
   old=$(sample $1); quiet=0; t=0
   while [ $quiet -lt 3 ]; do
@@ -119,8 +122,8 @@ environ(){ tr '\\0' '\\n' < /proc/$1/environ; }
 arguments(){ tr '\\0' '\\n' < /proc/$1/cmdline | sed -n '2,$p'; }
 restarted(){
   for p in $(mine -x "$1"); do
-    e=$(environ $p); a=$(arguments $p); settled $p; ended $p; sleep 1
-    mine -x "$1" || started "$1" "$e" "$a"
+    e=$(environ $p); a=$(arguments $p); settled $p; ended $p
+    kill -0 $p || started "$1" "$e" "$a"
   done
 }
 tree(){
@@ -427,7 +430,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     tidy();
     kde().ifPresent(k -> run.accept(List.of(k)));
     var deleted= plan.delete().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
-    start.accept(List.of("sh", "-c", nudges, "sh", String.join(" ", deleted)));
+    start.accept(List.of("setsid", "sh", "-c", nudges, "sh", String.join(" ", deleted)));
   }
   private static boolean isPackage(Path p){ return p.getFileName().toString().matches(library+"_[a-z]+[.]xml"); }
   private static Optional<String> kde(){ return Optional.ofNullable(env.apply("KDE_SESSION_VERSION")).map(v -> "kbuildsycoca"+v); }

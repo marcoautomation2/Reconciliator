@@ -466,8 +466,8 @@ final class StoriesTest{
     if (Util.isWindows()){ fail("check on Windows: whether SHChangeNotify after each change makes Explorer show the new icon and start the new program; then write here what this test checks"); }
     if (Rig.isMac()){ fail("check on macOS: whether registering the bundles and restarting lsd after each change makes Finder show the new icon and start the new program; then write here what this test checks"); }
     assertEquals(2, rig.started.size());
-    assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", ""), rig.started.getFirst());
-    assertEquals(List.of("sh", "-c", LinuxAssociations.nudges, "sh", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());
+    assertEquals(List.of("setsid", "sh", "-c", LinuxAssociations.nudges, "sh", ""), rig.started.getFirst());
+    assertEquals(List.of("setsid", "sh", "-c", LinuxAssociations.nudges, "sh", rig.entry(familyId, rig.program("editor")).getFileName().toString()), rig.started.getLast());
   }
   @Test void aProgramThatIsNotAnExecutableFileIsNoProgramAndItsAssociationLeavesWithEradicateAll(){
     if (Util.isWindows()){ fail("check on Windows: which file Windows does not start as a program; then write here a NoProgram for that file"); }

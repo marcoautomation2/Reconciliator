@@ -747,6 +747,51 @@ X-FileAssociations-Picture-fassoctwo=%s
     var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
     assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
   }
+  private String script(String body, String... env){
+    var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
+    var pb= new ProcessBuilder("sh", "-c", functions+"\n"+body).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD);
+    for (var i= 0; i < env.length; i += 2){ pb.environment().put(env[i], env[i + 1]); }
+    var p= Util.of(pb::start);
+    return new String(Util.of(() -> p.getInputStream().readAllBytes()));
+  }
+  @Test void theSearchForTheFoldersOfAWindowStartsFromTheResolvedHome() throws Exception{
+    var real= Files.createDirectories(tmp.resolve("realhome"));
+    var link= Files.createSymbolicLink(tmp.resolve("linkhome"), real);
+    var sub= Files.createDirectories(real.resolve("work/sub"));
+    var bin= Files.createDirectories(tmp.resolve("bin"));
+    Util.write(bin.resolve("find"), "#!/bin/sh\necho \"$1\" >> '"+tmp.resolve("searched")+"'\nexec /usr/bin/find \"$@\"\n");
+    Files.setPosixFilePermissions(bin.resolve("find"), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    try (var w= real.getFileSystem().newWatchService()){
+      real.register(w, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE);
+      sub.register(w, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE);
+      var out= script("folders "+ProcessHandle.current().pid(), "HOME", link.toString(), "XDG_CONFIG_HOME", tmp.resolve("config").toString(), "PATH", bin+":"+System.getenv("PATH"));
+      assertEquals(sub.toRealPath()+"\n", out);
+    }
+    assertEquals(real.toRealPath()+"\n", read(tmp.resolve("searched")));
+  }
+  @Test void aThreadThatWaitsOnTheDiskWithNoProgressIsNotBusy(){
+    assertEquals("2 0 0\n", script("moved '7 d' '7 d'; a=$?; moved '7 d' '9 d'; b=$?; moved '0 d' '4 d'; echo $a $b $?"));
+  }
+  @Test void theRefreshLocksItsRuntimeFolderEvenWithAHomeThatCanNotBeOpened() throws Exception{
+    var first= LinuxAssociations.nudges.substring(0, LinuxAssociations.nudges.indexOf('\n') + 1);
+    var pb= new ProcessBuilder("sh", "-c", first+"flock 9 && touch '"+tmp.resolve("locked")+"'\n");
+    pb.environment().put("HOME", tmp.resolve("missing").toString());
+    pb.environment().put("XDG_RUNTIME_DIR", tmp.toString());
+    Util.of(pb::start).waitFor();
+    assertTrue(Files.exists(tmp.resolve("locked")));
+  }
+  @Test void theSearchStopsOnceEveryFolderIsFound() throws Exception{
+    var root= Files.createDirectories(tmp.resolve("root/a/b"));
+    var bin= Files.createDirectories(tmp.resolve("bin"));
+    var inode= Files.getAttribute(root, "unix:ino").toString();
+    var dev= Util.of(() -> new ProcessBuilder("stat", "-c", "%d", tmp.resolve("root").toString()).start().inputReader().readLine());
+    Util.write(bin.resolve("find"), "#!/bin/sh\necho '"+inode+" "+dev+" "+root+"'\nexec sleep 100\n");
+    Files.setPosixFilePermissions(bin.resolve("find"), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    var t0= System.nanoTime();
+    var out= script("me=$(id -u); found '"+tmp.resolve("root")+"' x "+inode, "PATH", bin+":"+System.getenv("PATH"));
+    assertEquals(inode+" "+dev+" "+root+"\n", out);
+    assertTrue(System.nanoTime() - t0 < 30_000_000_000L);
+  }
   @Test void eachSettingThatANudgeFlipsEndsAtTheValueOfThePerson(){
     var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
     var fakes= """
@@ -770,7 +815,8 @@ X-FileAssociations-Picture-fassoctwo=%s
     var keys= List.of("org.gtk.gtk4.Settings.FileChooser show-hidden", "org.gtk.Settings.FileChooser show-hidden", "org.mate.caja.preferences show-backup-files", "org.gnome.shell.extensions.ding show-link-emblem", "io.elementary.files.preferences show-local-thumbnails");
     var report= String.join("", keys.stream().map(k -> "set -- "+k+"; echo \"$(gsettings get $1 $2) $([ -f \"$(stored \"$(path $1)$2\")\" ] && echo set || echo unset)\"\n").toList());
     for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set org.gnome.shell.extensions.ding show-link-emblem true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n",
-        "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden false; gsettings set org.gtk.Settings.FileChooser show-hidden false; gsettings set org.mate.caja.preferences show-backup-files false; gsettings set org.gnome.shell.extensions.ding show-link-emblem false; gsettings set io.elementary.files.preferences show-local-thumbnails true\n")){
+        "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden false; gsettings set org.gtk.Settings.FileChooser show-hidden false; gsettings set org.mate.caja.preferences show-backup-files false; gsettings set org.gnome.shell.extensions.ding show-link-emblem false; gsettings set io.elementary.files.preferences show-local-thumbnails true\n",
+        "idle(){ [ -f \"$D/once\" ] && gsettings set org.mate.caja.preferences show-backup-files false; touch \"$D/once\"; }\n")){
       var dir= Util.of(() -> Files.createTempDirectory(rig.root, "dconf"));
       var script= functions+"\n"+fakes.formatted(dir)+start+report+"rm -f \"$D/written\"; nudge >/dev/null\n"+report+"cat \"$D/written\"\n";
       var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
