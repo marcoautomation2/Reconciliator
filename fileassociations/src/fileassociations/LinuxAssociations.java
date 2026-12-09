@@ -158,7 +158,7 @@ refresh(){
 latest(){ [ "$(cat "$queue")" = "$ticket" ]; }
 queue=$XDG_RUNTIME_DIR/fileassociations.refresh; ticket="$$ $(date +%s%N)"; echo "$ticket" > "$queue"
 flock 9
-if latest; then refresh "$1"; else forget "$1"; fi
+latest && refresh "$1"
 flock -u 9
 sleep 6; flock 9; latest && nudge; forget "$1"; flock -u 9
 if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
