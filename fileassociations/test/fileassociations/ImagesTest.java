@@ -29,13 +29,13 @@ final class ImagesTest{
   @Test void aPngPictureIsScaledToEachSize(){
     var picture= rig.picture(0xff0000);
     for (var size : List.of(16, 256)){
-      var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.png(rig.fa(true), picture, size).orElseThrow())));
+      var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.pngs(rig.fa(true), picture, List.of(size)).map(List::getFirst).orElseThrow())));
       assertEquals(List.of(size, size, Color.red.getRGB()), List.of(png.getWidth(), png.getHeight(), png.getRGB(size / 2, size / 2)));
     }
   }
   @Test void makingAnIconTwiceGivesTheSameBytes(){
     var picture= rig.picture(0x00ff00);
-    assertArrayEquals(Images.png(rig.fa(true), picture, 48).orElseThrow(), Images.png(rig.fa(true), picture, 48).orElseThrow());
+    assertArrayEquals(Images.pngs(rig.fa(true), picture, List.of(48)).map(List::getFirst).orElseThrow(), Images.pngs(rig.fa(true), picture, List.of(48)).map(List::getFirst).orElseThrow());
     assertArrayEquals(Images.icns(rig.fa(true), picture).orElseThrow(), Images.icns(rig.fa(true), picture).orElseThrow());
   }
   @Test void anSvgPictureAndAnIcoAreMadeByTheLambdasOfTheCaller(){
@@ -46,7 +46,7 @@ final class ImagesTest{
       (p, s) -> { asked.add("svgToPng "+p.getFileName()+" "+s); return Optional.of(new byte[]{1}); },
       (p, s) -> { asked.add("svgToIco "+p.getFileName()+" "+s); return Optional.of(new byte[]{2}); },
       (p, s) -> { asked.add("pngToIco "+p.getFileName()+" "+s); return Optional.of(new byte[]{3}); }, _ -> true);
-    assertArrayEquals(new byte[]{1}, Images.png(fa, svg, 22).orElseThrow());
+    assertArrayEquals(new byte[]{1}, Images.pngs(fa, svg, List.of(22)).map(List::getFirst).orElseThrow());
     assertArrayEquals(new byte[]{2}, Images.ico(fa, svg).orElseThrow());
     assertArrayEquals(new byte[]{3}, Images.ico(fa, png).orElseThrow());
     assertEquals(List.of("svgToPng ff.svg 22", "svgToIco ff.svg [16, 20, 24, 32, 40, 48, 64, 256]", "pngToIco ff.png [16, 20, 24, 32, 40, 48, 64, 256]"), asked);
@@ -76,7 +76,7 @@ final class ImagesTest{
     var truncated= tmp.resolve("truncated.png");
     Util.write(truncated, Arrays.copyOf(Rig.png(1, 64), 60));
     assertEquals(Optional.of("is a PNG file that can not be read"), Images.wrong(truncated));
-    assertEquals(Optional.empty(), Images.png(rig.fa(true), truncated, 16));
+    assertEquals(Optional.empty(), Images.pngs(rig.fa(true), truncated, List.of(16)).map(List::getFirst));
   }
   @Test void aLargePictureIsHalvedUntilItIsSmall(){
     var stripes= new BufferedImage(512, 512, BufferedImage.TYPE_INT_ARGB);
@@ -85,7 +85,7 @@ final class ImagesTest{
     }
     var picture= tmp.resolve("stripes.png");
     Util.ofV(() -> ImageIO.write(stripes, "png", picture.toFile()));
-    var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.png(rig.fa(true), picture, 16).orElseThrow())));
+    var png= Util.of(() -> ImageIO.read(new ByteArrayInputStream(Images.pngs(rig.fa(true), picture, List.of(16)).map(List::getFirst).orElseThrow())));
     assertEquals(64, png.getRGB(8, 8) & 0xff, 8);
   }
 }

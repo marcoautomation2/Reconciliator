@@ -29,18 +29,20 @@ final class Images{
     if (w != h){ return Optional.of("is a PNG image of "+w+"x"+h+" pixels, and a picture must be square"); }
     return Optional.empty();
   }
-  static Optional<byte[]> png(FileAssociations fa, Path picture, int size){
-    if (isSvg(picture)){ return fa.svgToPng().apply(picture, size); }
-    return read(picture).map(i -> png(scaled(i, size)));
+  static Optional<List<byte[]>> pngs(FileAssociations fa, Path picture, List<Integer> sizes){
+    if (!isSvg(picture)){ return read(picture).map(i -> sizes.stream().map(s -> png(scaled(i, s))).toList()); }
+    var res= sizes.stream().map(s -> fa.svgToPng().apply(picture, s)).toList();
+    return Optional.of(res).filter(r -> r.stream().allMatch(Optional::isPresent)).map(r -> r.stream().map(Optional::orElseThrow).toList());
   }
   static Optional<byte[]> ico(FileAssociations fa, Path picture){ return (isSvg(picture) ? fa.svgToIco() : fa.pngToIco()).apply(picture, FileAssociations.windowsIconSizes); }
   static Optional<byte[]> icns(FileAssociations fa, Path picture){
+    var pngs= pngs(fa, picture, icnsTypes.stream().map(Map.Entry::getValue).toList());
+    if (pngs.isEmpty()){ return Optional.empty(); }
     var out= new ByteArrayOutputStream();
     for (var t : icnsTypes){
-      var png= png(fa, picture, t.getValue());
-      if (png.isEmpty()){ return Optional.empty(); }
-      out.writeBytes(ByteBuffer.allocate(8).put(t.getKey().getBytes(StandardCharsets.US_ASCII)).putInt(8 + png.get().length).array());
-      out.writeBytes(png.get());
+      var png= pngs.get().get(icnsTypes.indexOf(t));
+      out.writeBytes(ByteBuffer.allocate(8).put(t.getKey().getBytes(StandardCharsets.US_ASCII)).putInt(8 + png.length).array());
+      out.writeBytes(png);
     }
     var body= out.toByteArray();
     return Optional.of(ByteBuffer.allocate(8 + body.length).put("icns".getBytes(StandardCharsets.US_ASCII)).putInt(8 + body.length).put(body).array());

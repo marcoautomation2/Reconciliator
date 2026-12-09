@@ -37,13 +37,13 @@ final class MacAssociations implements Desk{
   private static final Pattern itemLine= Pattern.compile("(\\S+) (\\S+) ([0-9a-f]{16}[.]icns) ((?:[0-9a-f]{2})+)");
   private static final int cfUtf8= 0x08000100;
   private static final Path nowhere= Path.of("/");
-  public List<Objective> associations(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream().filter(MacAssociations::holds).map(Item::objective)).toList(); }
-  private static boolean holds(Item i){ return holder.apply(i.objective().extension().name()).filter(h -> items(h).stream().anyMatch(x -> x.objective().equals(i.objective()))).isPresent(); }
+  public List<Objective> inEffect(FamilyId f){ return declared(f).stream().filter(MacAssociations::holds).map(Item::objective).toList(); }
+  private static boolean holds(Item i){ return holder.apply(i.objective().extension().name()).map(MacAssociations::items).filter(h -> h.stream().map(Item::objective).anyMatch(i.objective()::equals)).isPresent(); }
   public byte[] icon(FamilyId f, Objective o){
     var b= bundle(f, o.program());
-    return Util.content(b.resolve("Contents/Resources").resolve(items(b).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconName()));
+    return Util.content(b.resolve("Contents/Resources").resolve(Util.one(items(b).stream().filter(i -> i.objective().equals(o))).iconName()));
   }
-  public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return Images.icns(fa, picture); }
+  public Optional<List<byte[]>> madeIcon(FileAssociations fa, Path picture){ return Images.icns(fa, picture).map(List::of); }
   public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
   public List<FamilyId> families(){ return bundles().stream().map(MacAssociations::familyOf).distinct().toList(); }
   static Path own(){ return Path.of(System.getProperty("user.home"), "Library", "Application Support", library); }
@@ -80,12 +80,15 @@ final class MacAssociations implements Desk{
     }
     return res;
   }
-  public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){
-    var inEffect= associations(f);
+  public Obstacles obstacles(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return obstacles(f, List.copyOf(icons.keySet()), inEffect, losing(f, icons.keySet())); }
+  private static Obstacles obstacles(FamilyId f, List<Objective> objectives, List<Objective> inEffect, Map<Path,List<Item>> losing){
     var shaped= handlersShaped(storedHandlers());
     var blocked= objectives.stream().filter(o -> !shaped || covered(o, objectives, inEffect) || foreign(bundle(f, o.program()))).map(Objective::extension).toList();
+    return new Obstacles(notWritable(f, losing.keySet()), blocked);
+  }
+  private static LinkedHashMap<Path,List<Item>> losing(FamilyId f, Set<Objective> objectives){
     var exts= objectives.stream().map(Objective::extension).toList();
-    return new Obstacles(notWritable(f, losing(f, i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective())).keySet()), blocked);
+    return losing(f, i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective()));
   }
   private static boolean foreign(Path bundle){ return Files.exists(bundle) && !Files.exists(objectivesFile(bundle)); }
   private static boolean covered(Objective o, List<Objective> objectives, List<Objective> inEffect){
@@ -94,15 +97,14 @@ final class MacAssociations implements Desk{
     return type.map(t -> otherTags(t, o.extension())).orElse(List.of()).stream().anyMatch(t -> !set.contains(t));
   }
   private static List<String> otherTags(String type, Extension e){ return tags.apply(type).stream().map(Util::lower).filter(t -> !t.equals(e.name())).toList(); }
-  private static Obstacles releaseObstacles(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
-    var changed= changed(f, gone, programs);
-    var leaving= leaving(changed);
+  private static Obstacles releaseObstacles(FamilyId f, Map<Path,List<Item>> remaining){
+    var leaving= leaving(remaining);
     var types= leaving.stream().map(Item::type).toList();
     var shaped= handlersShaped(storedHandlers());
     var blocked= leaving.stream().filter(i -> !shaped || !types.containsAll(otherTags(i.type(), i.objective().extension()))).map(i -> i.objective().extension()).distinct().toList();
-    return new Obstacles(notWritable(f, changed.keySet()), blocked);
+    return new Obstacles(notWritable(f, remaining.keySet()), blocked);
   }
-  private static LinkedHashMap<Path,List<Item>> changed(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
+  private static LinkedHashMap<Path,List<Item>> remaining(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var res= losing(f, i -> gone.test(i.objective().extension()) && programs.contains(i.objective().program()));
     for (var b : bundles(f)){
       var items= items(b);
@@ -111,7 +113,8 @@ final class MacAssociations implements Desk{
     }
     return res;
   }
-  private static List<Item> leaving(Map<Path,List<Item>> changed){ return changed.keySet().stream().flatMap(b -> items(b).stream().filter(i -> !changed.get(b).contains(i))).toList(); }
+  private static List<Item> leaving(Map<Path,List<Item>> remaining){ return remaining.entrySet().stream().flatMap(MacAssociations::gone).toList(); }
+  private static Stream<Item> gone(Map.Entry<Path,List<Item>> rest){ return items(rest.getKey()).stream().filter(i -> !rest.getValue().contains(i)); }
   private static List<Path> notWritable(FamilyId f, Set<Path> changed){
     var bundles= Stream.concat(bundles(f).stream(), changed.stream()).flatMap(b -> Util.tree(b).stream().filter(Files::isDirectory));
     var places= Stream.concat(Stream.of(own(), previous(f)), bundles);
@@ -119,40 +122,40 @@ final class MacAssociations implements Desk{
     return Stream.concat(places.filter(p -> !Util.changeable(p)), unreadable).distinct().toList();
   }
   private static Optional<SystemType> systemType(Extension e){ return systemTypes.apply(e.name()).stream().filter(d -> !d.bundle().startsWith(own())).findFirst(); }
-  public Obstacles commit(FamilyId f, List<Objective> objectives, FileAssociations fa){
-    var res= obstacles(f, objectives, fa);
-    if (res.none()){ committed(f, objectives, fa); }
+  public Obstacles commit(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){
+    var losing= losing(f, icons.keySet());
+    var res= obstacles(f, List.copyOf(icons.keySet()), inEffect, losing);
+    if (res.none()){ committed(f, icons, losing); }
     return res;
   }
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
-    var res= releaseObstacles(f, gone, programs);
-    if (res.none()){ released(f, gone, programs); }
+    var remaining= remaining(f, gone, programs);
+    var res= releaseObstacles(f, remaining);
+    if (res.none()){ released(f, remaining); }
     return res;
   }
   private static Item fresh(FamilyId f, Objective o, byte[] icns){ return new Item(o, systemType(o.extension()).map(SystemType::type).orElse(identifiers(f)+o.extension().name()), Util.hash(icns)+".icns"); }
   private static List<Item> itemsOf(FamilyId f, Path bundle, List<Item> items){ return items.stream().filter(i -> bundle(f, i.objective().program()).equals(bundle)).toList(); }
-  private void committed(FamilyId f, List<Objective> objectives, FileAssociations fa){
+  private void committed(FamilyId f, Map<Objective,List<byte[]>> icons, Map<Path,List<Item>> losing){
+    var objectives= List.copyOf(icons.keySet());
     var exts= objectives.stream().map(Objective::extension).toList();
-    var icons= new LinkedHashMap<Objective,byte[]>();
-    objectives.forEach(o -> icons.put(o, Images.icns(fa, o.picture()).orElseThrow()));
-    var fresh= objectives.stream().map(o -> fresh(f, o, icons.get(o))).toList();
+    var fresh= objectives.stream().map(o -> fresh(f, o, icons.get(o).getFirst())).toList();
     var current= declared(f);
     var next= Stream.concat(current.stream().filter(i -> !exts.contains(i.objective().extension())), fresh.stream()).toList();
     var touched= Stream.concat(objectives.stream(), current.stream().map(Item::objective).filter(o -> exts.contains(o.extension()))).map(o -> bundle(f, o.program())).distinct().toList();
     var added= new LinkedHashMap<String,byte[]>();
-    fresh.forEach(i -> added.put(i.iconName(), icons.get(i.objective())));
+    fresh.forEach(i -> added.put(i.iconName(), icons.get(i.objective()).getFirst()));
     touched.forEach(b -> bundled(f, b, itemsOf(f, b, next), added));
-    losing(f, i -> exts.contains(i.objective().extension()) && !objectives.contains(i.objective())).forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
-    var chosen= new LinkedHashMap<String,String>();
-    fresh.forEach(i -> chosen.put(i.type(), identifier(bundle(f, i.objective().program()))));
-    choose(f, chosen);
+    losing.forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
+    var handlers= new LinkedHashMap<String,String>();
+    fresh.forEach(i -> handlers.put(i.type(), identifier(bundle(f, i.objective().program()))));
+    choose(f, handlers);
   }
-  private void released(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
-    var changed= changed(f, gone, programs);
-    var types= leaving(changed).stream().map(i -> Util.lower(i.type())).collect(Collectors.toUnmodifiableSet());
-    var roles= changed.keySet().stream().map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
-    var emptied= changed.keySet().stream().filter(b -> changed.get(b).isEmpty()).map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
-    changed.forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
+  private void released(FamilyId f, Map<Path,List<Item>> remaining){
+    var types= leaving(remaining).stream().map(i -> Util.lower(i.type())).collect(Collectors.toUnmodifiableSet());
+    var roles= remaining.keySet().stream().map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
+    var emptied= remaining.keySet().stream().filter(b -> remaining.get(b).isEmpty()).map(MacAssociations::identifier).collect(Collectors.toUnmodifiableSet());
+    remaining.forEach((b, rest) -> bundled(familyOf(b), b, rest, Map.of()));
     restored(f, types, roles, emptied);
     if (Files.isDirectory(own()) && Util.entries(own()).isEmpty()){ Util.ofV(() -> Files.delete(own())); }
     Util.req(reload);
@@ -236,11 +239,11 @@ final class MacAssociations implements Desk{
     var absentBefore= storedHandlers().equals(MemorySegment.NULL);
     var all= handlersCopy();
     var types= chosen.keySet().stream().map(Util::lower).collect(Collectors.toUnmodifiableSet());
-    var listed= LongStream.range(0, count(all)).filter(i -> typeIn(all, i, types)).boxed().toList();
+    var present= LongStream.range(0, count(all)).filter(i -> typeIn(all, i, types)).boxed().toList();
     var saved= read(previous(f));
     var savedAll= handlers(saved);
     if (absentBefore && !Files.exists(previous(f))){ markAbsent(saved); }
-    for (var i : listed.reversed()){
+    for (var i : present.reversed()){
       if (role(all, i).filter(r -> r.startsWith(library+".")).isEmpty()){ call("CFArrayAppendValue", null, savedAll, ptr("CFArrayGetValueAtIndex", all, i)); }
       call("CFArrayRemoveValueAtIndex", null, all, i);
     }

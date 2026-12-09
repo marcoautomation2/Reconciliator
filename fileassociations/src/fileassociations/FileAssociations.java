@@ -7,10 +7,11 @@ import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
@@ -45,34 +46,27 @@ public record FileAssociations(
   public void setExtensions(FamilyId familyId, List<Objective> silent, List<Objective> asked){
     var all= Util.push(silent, asked);
     distinct(all.stream().map(Objective::extension).toList());
-    var todo= locked(() -> checked(familyId, all));
+    var todo= locked(() -> todo(familyId, all, desk::obstacles));
     if (todo.isEmpty()){ return; }
     var question= asked.stream().filter(todo::contains).toList();
     if (!question.isEmpty() && !ask.test(question)){ throw refused.of(familyId, question); }
-    locked(() -> committed(familyId, todo));
+    locked(() -> todo(familyId, todo, desk::commit));
   }
-  private List<Objective> checked(FamilyId familyId, List<Objective> objectives){
-    var todo= todo(familyId, objectives);
-    if (!todo.isEmpty()){ able(familyId, todo, desk.obstacles(familyId, todo, this)); }
-    return todo;
-  }
-  private List<Objective> committed(FamilyId familyId, List<Objective> objectives){
-    var todo= todo(familyId, objectives);
-    if (!todo.isEmpty()){ able(familyId, todo, desk.commit(familyId, todo, this)); }
-    return todo;
-  }
-  private List<Objective> todo(FamilyId familyId, List<Objective> objectives){
+  private interface Step{ Desk.Obstacles of(FamilyId familyId, Map<Objective,List<byte[]>> icons, List<Objective> inEffect); }
+  private List<Objective> todo(FamilyId familyId, List<Objective> objectives, Step step){
     objectives.stream().filter(o -> reservedExtensions.contains(o.extension())).findFirst().ifPresent(o -> { throw reservedExtension.of(familyId, o); });
     objectives.stream().filter(o -> !runnable(o.program())).findFirst().ifPresent(o -> { throw noProgram.of(familyId, o); });
-    var kept= desk.associations(familyId);
-    var todo= new ArrayList<Objective>();
+    var inEffect= desk.inEffect(familyId);
+    var icons= new LinkedHashMap<Objective,List<byte[]>>();
     for (var o : objectives){
       var wrong= Images.wrong(o.picture());
-      var icon= wrong.isPresent() ? Optional.<byte[]>empty() : desk.madeIcon(o.picture(), this);
+      var icon= wrong.isPresent() ? Optional.<List<byte[]>>empty() : desk.madeIcon(this, o.picture());
       if (icon.isEmpty()){ throw noPicture.of(familyId, o, wrong.orElse("can not be turned into an icon")); }
-      if (!kept.contains(o) || !Arrays.equals(icon.get(), desk.icon(familyId, o))){ todo.add(o); }
+      if (!inEffect.contains(o) || !Arrays.equals(Util.joined(icon.get()), desk.icon(familyId, o))){ icons.put(o, icon.get()); }
     }
-    return List.copyOf(todo);
+    var todo= List.copyOf(icons.keySet());
+    if (!todo.isEmpty()){ able(familyId, todo, step.of(familyId, icons, inEffect)); }
+    return todo;
   }
   private static boolean runnable(Path program){ return Files.isRegularFile(program) && Files.isExecutable(program); }
   private void able(FamilyId familyId, List<Objective> objectives, Desk.Obstacles obstacles){

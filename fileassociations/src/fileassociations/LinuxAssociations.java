@@ -216,7 +216,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     }
   }
   record Plan(Map<Path,byte[]> write, List<Path> delete, List<Extension> blocked){}
-  public List<Objective> associations(FamilyId f){
+  public List<Objective> inEffect(FamilyId f){
     var globs= globs();
     var items= declared(f);
     return items.stream().filter(i -> inEffect(f, i, items, globs)).map(Item::objective).toList();
@@ -237,23 +237,13 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   }
   private static boolean keeps(Choice c, String type, String entry){ return !c.key().equals(type) || c.names() && c.values().equals(List.of(entry)); }
   public byte[] icon(FamilyId f, Objective o){
-    var iconName= declared(f).stream().filter(i -> i.objective().equals(o)).findFirst().orElseThrow().iconName();
-    return joined(sizes.stream().map(s -> Util.content(iconFile(s, iconName))).toList());
+    var iconName= Util.one(declared(f).stream().filter(i -> i.objective().equals(o))).iconName();
+    return Util.joined(sizes.stream().map(s -> Util.content(iconFile(s, iconName))).toList());
   }
-  public Optional<byte[]> madeIcon(Path picture, FileAssociations fa){ return pngs(picture, fa).map(LinuxAssociations::joined); }
-  private static byte[] joined(List<byte[]> parts){
-    var out= new ByteArrayOutputStream();
-    parts.forEach(out::writeBytes);
-    return out.toByteArray();
-  }
-  private static Optional<List<byte[]>> pngs(Path picture, FileAssociations fa){
-    var res= sizes.stream().map(s -> Images.png(fa, picture, s)).toList();
-    return Optional.of(res).filter(r -> r.stream().allMatch(Optional::isPresent)).map(r -> r.stream().map(Optional::orElseThrow).toList());
-  }
+  public Optional<List<byte[]>> madeIcon(FileAssociations fa, Path picture){ return Images.pngs(fa, picture, sizes); }
   static List<Path> openers(String type){ return appDirs().stream().flatMap(d -> listed(d, ".desktop").stream()).filter(p -> opens(p).map(Util::lower).anyMatch(type::equals)).toList(); }
-  private static Optional<Path> entryNamed(String name){ return appDirs().stream().map(d -> d.resolve(name)).filter(Files::isRegularFile).findFirst(); }
   static Optional<Path> programOf(List<String> text){ return text.stream().map(programLine::matcher).filter(Matcher::matches).findFirst().flatMap(m -> Util.unhex(m.group(1))); }
-  public Obstacles obstacles(FamilyId f, List<Objective> objectives, FileAssociations fa){ return obstacles(commitPlan(f, objectives, fa)); }
+  public Obstacles obstacles(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return obstacles(commitPlan(f, icons)); }
   private static Obstacles obstacles(Plan plan){
     var fixed= Stream.of(data("mime"), data("mime/application"), data("applications/mimeinfo.cache"), madeFile());
     var changed= Stream.concat(plan.write().keySet().stream(), plan.delete().stream()).flatMap(p -> Stream.of(p, p.getParent()));
@@ -261,7 +251,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var undecodable= Stream.concat(choiceFiles().stream(), Stream.of(data("applications/mimeinfo.cache"))).filter(p -> !decodable(p));
     return new Obstacles(Stream.concat(notWritable, undecodable).distinct().toList(), plan.blocked());
   }
-  public Obstacles commit(FamilyId f, List<Objective> objectives, FileAssociations fa){ return changed(commitPlan(f, objectives, fa)); }
+  public Obstacles commit(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return changed(commitPlan(f, icons)); }
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ return changed(releasePlan(f, gone, programs)); }
   private static Obstacles changed(Plan plan){
     var res= obstacles(plan);
@@ -270,14 +260,15 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     refreshed(plan);
     return res;
   }
-  private static Plan commitPlan(FamilyId f, List<Objective> objectives, FileAssociations fa){
+  private static Plan commitPlan(FamilyId f, Map<Objective,List<byte[]>> pictures){
+    var objectives= List.copyOf(pictures.keySet());
     var current= declared(f);
     var globs= globs();
     var exts= objectives.stream().map(Objective::extension).toList();
     var icons= new LinkedHashMap<Path,byte[]>();
     var next= new ArrayList<>(current.stream().filter(i -> !exts.contains(i.objective().extension())).toList());
     for (var o : objectives){
-      var pngs= pngs(o.picture(), fa).orElseThrow();
+      var pngs= pictures.get(o);
       var iconName= library+"_"+f.name()+"_"+o.extension().name()+"_"+Util.hash(pngs.getLast());
       var earlier= current.stream().filter(i -> i.objective().extension().equals(o.extension()) && !i.iconName().equals(iconName)).map(Item::iconName);
       Stream.concat(Stream.of(iconName), earlier).forEach(n -> sizes.forEach(s -> icons.put(iconFile(s, n), pngs.get(sizes.indexOf(s)))));

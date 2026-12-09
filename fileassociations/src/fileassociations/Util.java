@@ -49,7 +49,7 @@ final class Util{
   }
   static byte[] bytes(Path p){
     if (isWindows()){ return windowsBytes(p.toString()); }
-    var raw= p.toAbsolutePath().toUri().getRawPath();
+    var raw= p.toUri().getRawPath();
     var out= new ByteArrayOutputStream();
     for (var i= 0; i < raw.length(); i += raw.charAt(i) == '%' ? 3 : 1){ out.write(raw.charAt(i) == '%' ? Integer.parseInt(raw.substring(i + 1, i + 3), 16) : raw.charAt(i)); }
     return out.toByteArray();
@@ -71,6 +71,16 @@ final class Util{
     var res= new StringBuilder();
     for (var i= 0; i + 1 < b.length; i += 2){ res.append((char)((b[i] & 0xff) | (b[i+1] & 0xff) << 8)); }
     return res.toString();
+  }
+  static byte[] joined(List<byte[]> parts){
+    var out= new ByteArrayOutputStream();
+    parts.forEach(out::writeBytes);
+    return out.toByteArray();
+  }
+  static <T> T one(Stream<T> all){
+    var res= all.limit(2).toList();
+    assert res.size() == 1;
+    return res.getFirst();
   }
   static String hex(Path p){ return HexFormat.of().formatHex(bytes(p)); }
   static Optional<Path> unhex(String hex){ return path(HexFormat.of().parseHex(hex)); }
