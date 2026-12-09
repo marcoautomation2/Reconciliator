@@ -157,6 +157,21 @@ final class StoriesTest{
     rig.fa(true).eradicateAll(familyId);
     assertEquals(before, rig.snapshot());
   }
+  @Test void storedDataOfTheFamilyIdThatCanNotBeReadLeavesWithEradicateAll(){
+    if (Util.isWindows()){ fail("check on Windows: the stored program of each Objective of F made unreadable (the ProgId command of each program changed by hand); then eradicateAll gives back the desk"); }
+    if (Rig.isMac()){ fail("check on macOS: the program line of objectives.txt of each bundle of F changed by hand; then eradicateAll gives back the desk"); }
+    var before= rig.snapshot();
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "viewer", 2);
+    rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
+    for (var o : List.of(o1, o2)){
+      var e= rig.entry(familyId, o.program());
+      Util.write(e, Util.of(() -> Files.readString(e)).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41"));
+    }
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals(before, rig.snapshot());
+  }
   @Test void setThenReleaseGivesBackTheDesk(){
     if (Rig.isMac()){ fail("check on macOS: the Story of setThenReleaseGivesBackTheDesk is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
     var before= rig.snapshot();
