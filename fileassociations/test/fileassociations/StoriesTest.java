@@ -273,6 +273,15 @@ final class StoriesTest{
     assertEquals(List.of(List.of(o), List.of(o)), rig.asked);
     assertTrue(Arrays.equals(Util.joined(FileAssociations.desk.madeIcon(rig.fa(true), o.picture()).orElseThrow()), FileAssociations.desk.icon(familyId, o)));
   }
+  @Test void aPictureThatCanNotBeReadIsNoPicture(){
+    var picture= rig.picture(0x123456);
+    assertTrue(picture.toFile().setReadable(false));
+    try{
+      assertFalse(Files.isReadable(picture), "This test needs a user that the permission denies: run the tests as a normal user, not as root.");
+      assertEquals("NoPicture fassoctest "+picture.getFileName()+" can not be read", refused(rig.fa(true), List.of(), List.of(new Objective(one, rig.program("editor"), picture))));
+    }
+    finally{ picture.toFile().setReadable(true); }
+  }
   @Test void anSvgPictureTheLambdaCanNotConvertIsNoPicture(){
     var broken= rig.root.resolve("pictures/broken.svg");
     Util.write(broken, "<svg/>");

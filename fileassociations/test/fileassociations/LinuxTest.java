@@ -160,6 +160,14 @@ X-FileAssociations-Picture-fassoctwo=%s
     });
     assertEquals(before, rig.snapshot());
   }
+  @Test void aFolderThatTwoChangedFilesShareIsListedOnceByNotAble(){
+    rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
+    var apps= home("applications");
+    Rig.withReadOnly(apps, () -> {
+      var text= refused(() -> rig.fa(true).setExtensions(familyId, List.of(rig.objective(two, "viewer", 2), rig.objective(three, "player", 3)), List.of()));
+      assertEquals(1, text.split(java.util.regex.Pattern.quote(apps+"]")+"|"+java.util.regex.Pattern.quote(apps+", "), -1).length - 1, text);
+    });
+  }
   @Test void aFolderOfTypesThatCanNotBeWrittenIsNotAbleAndChangesNothing(){
     var mime= home("mime");
     Util.ofV(() -> Files.createDirectories(mime));
