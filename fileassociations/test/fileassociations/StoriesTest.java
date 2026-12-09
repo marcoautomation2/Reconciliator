@@ -172,6 +172,21 @@ final class StoriesTest{
     rig.fa(true).eradicateAll(familyId);
     assertEquals(before, rig.snapshot());
   }
+  @Test void storedDataEditedByHandEndsNoCallWithAnError(){
+    if (Util.isWindows()){ fail("check on Windows: the stored program of an Objective of F changed by hand to the program of another Objective; then associations, setExtensions and eradicateAll end with no error and eradicateAll gives back the desk"); }
+    var before= rig.snapshot();
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "viewer", 2);
+    rig.fa(true).setExtensions(familyId, List.of(o1), List.of());
+    var stored= Rig.isMac() ? MacAssociations.own().resolve("fileassociations_fassoctest_"+Util.hash(Util.bytes(o1.program()))+".app/Contents/Resources/objectives.txt") : rig.entry(familyId, o1.program());
+    var text= Util.of(() -> Files.readString(stored)).replace(Util.hex(o1.program()), Util.hex(o2.program()));
+    var last= text.strip().lines().reduce((a, b) -> b).orElseThrow();
+    Util.write(stored, text+last+"\n");
+    rig.fa(true).associations(familyId);
+    rig.fa(true).setExtensions(familyId, List.of(o1), List.of());
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals(before, rig.snapshot());
+  }
   @Test void setThenReleaseGivesBackTheDesk(){
     if (Rig.isMac()){ fail("check on macOS: the Story of setThenReleaseGivesBackTheDesk is //unsure on macOS; check it on a Mac, then write here what this test checks"); }
     var before= rig.snapshot();

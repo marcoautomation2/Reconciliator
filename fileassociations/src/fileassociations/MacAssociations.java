@@ -37,11 +37,11 @@ final class MacAssociations implements Desk{
   private static final Pattern itemLine= Pattern.compile("(\\S+) (\\S+) ([0-9a-f]{16}[.]icns) ((?:[0-9a-f]{2})+)");
   private static final int cfUtf8= 0x08000100;
   private static final Path nowhere= Path.of("/");
-  public List<Objective> inEffect(FamilyId f){ return declared(f).stream().filter(MacAssociations::holds).map(Item::objective).toList(); }
+  public List<Objective> inEffect(FamilyId f){ return held(f).values().stream().filter(e -> e.getKey().equals(bundle(f, e.getValue().objective().program())) && holds(e.getValue())).map(e -> e.getValue().objective()).toList(); }
   private static boolean holds(Item i){ return holder.apply(i.objective().extension().name()).stream().flatMap(h -> items(h).stream()).map(Item::objective).anyMatch(i.objective()::equals); }
   public byte[] icon(FamilyId f, Objective o){
-    var b= bundle(f, o.program());
-    return Util.content(b.resolve("Contents/Resources").resolve(Util.one(items(b).stream().filter(i -> i.objective().equals(o))).iconName()));
+    var e= Util.one(held(f).values().stream().filter(x -> x.getValue().objective().equals(o)));
+    return Util.content(e.getKey().resolve("Contents/Resources").resolve(e.getValue().iconName()));
   }
   public Optional<List<byte[]>> madeIcon(FileAssociations fa, Path picture){ return Images.icns(fa, picture).map(List::of); }
   public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
@@ -72,7 +72,12 @@ final class MacAssociations implements Desk{
     if (e.isEmpty() || picture.isEmpty()){ return Optional.empty(); }
     return Optional.of(new Item(new Objective(e.get(), program, picture.get()), m.group(2), m.group(3)));
   }
-  private static List<Item> declared(FamilyId f){ return bundles(f).stream().flatMap(b -> items(b).stream()).toList(); }
+  private static List<Item> declared(FamilyId f){ return held(f).values().stream().map(Map.Entry::getValue).toList(); }
+  private static Map<Extension,Map.Entry<Path,Item>> held(FamilyId f){
+    var res= new LinkedHashMap<Extension,Map.Entry<Path,Item>>();
+    for (var b : bundles(f)){ items(b).forEach(i -> res.put(i.objective().extension(), Map.entry(b, i))); }
+    return res;
+  }
   private static LinkedHashMap<Path,List<Item>> losing(FamilyId f, Predicate<Item> leaves){
     var res= new LinkedHashMap<Path,List<Item>>();
     for (var b : bundles().stream().filter(b -> !familyOf(b).equals(f)).toList()){
