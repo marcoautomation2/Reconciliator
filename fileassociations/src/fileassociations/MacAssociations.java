@@ -130,6 +130,7 @@ final class MacAssociations implements Desk{
   }
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var remaining= remaining(f, gone, programs);
+    if (remaining.isEmpty()){ return new Obstacles(List.of(), List.of()); }
     var res= releaseObstacles(f, remaining);
     if (res.none()){ released(f, remaining); }
     return res;

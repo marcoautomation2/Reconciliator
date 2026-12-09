@@ -253,9 +253,9 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   public Obstacles commit(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){ return carried(commitPlan(f, icons)); }
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){ return carried(releasePlan(f, gone, programs)); }
   private static Obstacles carried(Plan plan){
+    if (plan.write().isEmpty() && plan.delete().isEmpty()){ return new Obstacles(List.of(), List.of()); }
     var res= obstacles(plan);
-    if (!res.none()){ return res; }
-    applied(plan);
+    if (res.none()){ applied(plan); }
     return res;
   }
   private static Plan commitPlan(FamilyId f, Map<Objective,List<byte[]>> pictures){
@@ -304,7 +304,8 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     for (var p : editable){ retyped(p, leaves).ifPresent(b -> edits.put(p, b)); }
     var dropped= new HashSet<>(editable.stream().flatMap(LinuxAssociations::opens).filter(leaves).map(Util::lower).toList());
     var entriesLeft= entryNames(families);
-    var deleted= runners.keySet().stream().filter(n -> n.startsWith(library+"_") && !entriesLeft.contains(n)).collect(Collectors.toUnmodifiableSet());
+    var named= Stream.concat(runners.keySet().stream(), choices().stream().flatMap(c -> c.values().stream()).filter(n -> n.matches(library+"_"+f.name()+"_[0-9a-f]{16}[.]desktop")));
+    var deleted= named.filter(n -> n.startsWith(library+"_") && !entriesLeft.contains(n)).collect(Collectors.toUnmodifiableSet());
     Function<Choice,Optional<String>> unchosen= c -> unchosen(c, leaving, systemTypes, runners.keySet(), deleted);
     choices().stream().filter(c -> systemTypes.contains(c.key()) && !unchosen.apply(c).equals(Optional.of(c.line()))).forEach(c -> dropped.add(c.key()));
     edits.putAll(rewritten(unchosen));
@@ -468,7 +469,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var start= library+"_"+f.name()+"_";
     var icons= sizes.stream().flatMap(s -> listed(iconFile(s, "x").getParent(), ".png").stream()).filter(p -> p.getFileName().toString().startsWith(start));
     var launchers= listed(own(), "").stream().filter(p -> p.getFileName().toString().startsWith(start));
-    return Stream.of(Stream.of(packageFile(f)).filter(Files::exists), entryFiles(f).stream(), icons, launchers).flatMap(s -> s).toList();
+    return Stream.of(Stream.of(packageFile(f)).filter(p -> ownPackage(f, p)), entryFiles(f).stream(), icons, launchers).flatMap(s -> s).toList();
   }
   static List<Glob> allGlobs(){
     var res= new ArrayList<Glob>();

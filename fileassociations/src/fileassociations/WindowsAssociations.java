@@ -95,6 +95,7 @@ final class WindowsAssociations implements Desk{
   public Obstacles release(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var mine= mine(f, gone, programs);
     var chosen= chosen(gone, choiceNames(mine, programs));
+    if (mine.isEmpty() && chosen.isEmpty() && openedWith(gone, programs).isEmpty()){ return new Obstacles(List.of(), List.of()); }
     var res= releaseObstacles(gone, programs, mine, chosen);
     if (res.none()){ released(gone, programs, mine, chosen); }
     return res;
@@ -149,7 +150,7 @@ final class WindowsAssociations implements Desk{
   }
   private static List<String> mine(FamilyId f, Predicate<Extension> gone, Set<Path> programs){
     var shared= libraryProgIds().stream().filter(p -> !p.startsWith(f.name()+".") && runs(classes+p).filter(programs::contains).isPresent());
-    return Stream.concat(progIds(f).stream(), shared).filter(p -> gone.test(extensionOf(p))).toList();
+    return Stream.concat(progIds(f).stream().filter(p -> gone.test(extensionOf(p)) || item(p).isEmpty()), shared.filter(p -> gone.test(extensionOf(p)))).toList();
   }
   private static List<String> choiceNames(List<String> progIds, Set<Path> programs){ return Stream.concat(progIds.stream(), registered(programs).stream().map(WindowsAssociations::application)).toList(); }
   private static List<Path> registered(Set<Path> programs){ return programs.stream().filter(p -> Stream.of(classes, machineClasses).flatMap(r -> runs(r+application(p)).stream()).anyMatch(p::equals)).toList(); }

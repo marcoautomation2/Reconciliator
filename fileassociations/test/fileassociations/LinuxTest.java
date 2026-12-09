@@ -512,6 +512,36 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), Util.entries(home("applications")).stream().filter(p -> p.getFileName().toString().startsWith("fileassociations_")).toList());
   }
+  @Test void theOnlyEntryOfTheFamilyIdDeletedLeavesNothingOfTheFamilyId(){ damaged(e -> Util.ofV(() -> Files.delete(e))); }
+  @Test void theOnlyEntryOfTheFamilyIdWithAProgramThatIsNotAPathLeavesNothingOfTheFamilyId(){ damaged(e -> Util.write(e, read(e).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41"))); }
+  @Test void theOnlyEntryOfTheFamilyIdThatCanNotBeDecodedLeavesNothingOfTheFamilyId(){ damaged(e -> Util.write(e, joined(Util.content(e), new byte[]{(byte)0xff}))); }
+  private void damaged(java.util.function.Consumer<Path> damage){
+    var before= rig.snapshot();
+    for (var release : List.of(false, true)){
+      var o= rig.objective(one, "editor", 1);
+      rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+      damage.accept(home("applications/"+entry(o.program())));
+      assertEquals(List.of(), rig.fa(true).associations(familyId));
+      if (release){ rig.fa(true).releaseExtensions(familyId, List.of(one)); }
+      else{ rig.fa(true).eradicateAll(familyId); }
+      assertEquals(before, rig.snapshot(), release ? "releaseExtensions" : "eradicateAll");
+    }
+  }
+  @Test void entriesOfTheLibraryWithNoReadableObjectiveLeaveWithEradicateAll(){
+    var before= rig.snapshot();
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "viewer", 2);
+    var o3= rig.objective(three, "third", 3);
+    rig.fa(true).setExtensions(familyId, List.of(o1, o2, o3), List.of());
+    var e1= home("applications/"+entry(o1.program()));
+    Util.write(e1, read(e1).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41"));
+    var e2= home("applications/"+entry(o2.program()));
+    Util.write(e2, joined(Util.content(e2), new byte[]{(byte)0xff}));
+    Util.ofV(() -> Files.delete(home("applications/"+entry(o3.program()))));
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals(before, rig.snapshot());
+  }
   private static byte[] joined(byte[] a, byte[] b){
     var res= Arrays.copyOf(a, a.length + b.length);
     System.arraycopy(b, 0, res, a.length, b.length);
