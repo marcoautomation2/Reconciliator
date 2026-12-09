@@ -181,7 +181,7 @@ final class StoriesTest{
     assertEquals(List.of(o), rig.fa(true).associations(familyId));
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     if (Util.isLinux()){ assertEquals(before, rig.snapshot()); return; }
-    if (Util.isWindows()){ assertEquals("", Rig.reg("query", Rig.fileExts+".fassocone\\UserChoice")); return; }
+    if (Util.isWindows()){ fail("check on Windows: after the release, a double click on a file .fassocone makes the desk ask which program to start; write here what this test can check of that"); }
     fail("check on macOS: after the release, a double click on a file .fassocone makes the desk ask which program to start; write here what this test can check of that");
   }
   @Test void aChoiceOfThePersonComesBackOnLinuxAndIsGoneElsewhereAfterEradicateAll(){
@@ -190,7 +190,7 @@ final class StoriesTest{
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
     rig.fa(true).eradicateAll(familyId);
     if (Util.isLinux()){ assertEquals(before, rig.snapshot()); return; }
-    if (Util.isWindows()){ assertEquals("", Rig.reg("query", Rig.fileExts+".fassocone\\UserChoice")); return; }
+    if (Util.isWindows()){ fail("check on Windows: after eradicateAll, a double click on a file .fassocone makes the desk ask which program to start; write here what this test can check of that"); }
     fail("check on macOS: after eradicateAll, a double click on a file .fassocone makes the desk ask which program to start; write here what this test can check of that");
   }
   @Test void anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease(){
@@ -395,7 +395,8 @@ final class StoriesTest{
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), rig.fa(true).associations(familyId));
     assertNotEquals(Optional.of(o.program()), rig.opener(one));
-    if (!Rig.isMac()){ assertEquals(before, rig.snapshot()); }
+    if (Rig.isMac()){ fail("check on macOS: whether the desk keeps nothing of the Association after the call; write here the comparison of the snapshots"); }
+    assertEquals(before, rig.snapshot());
   }
   @Test void aReplacedPictureThenReleaseExtensionsRemovesTheAssociation(){
     var o= rig.objective(one, "editor", 1);
@@ -535,7 +536,8 @@ final class StoriesTest{
     Util.ofV(() -> Files.delete(o.program()));
     rig.fa(true).eradicateAll(familyId);
     assertEquals(List.of(), rig.fa(true).associations(familyId));
-    if (!Rig.isMac()){ assertEquals(before, rig.snapshot()); }
+    if (Rig.isMac()){ fail("check on macOS: whether the desk keeps nothing of the Association after the call; write here the comparison of the snapshots"); }
+    assertEquals(before, rig.snapshot());
   }
   @Test void aProgramThatWinsTheExtensionThenEradicateAllAndItsUninstallLeaveNoStartOfTheProgram(){
     var o= rig.objective(one, "editor", 1);

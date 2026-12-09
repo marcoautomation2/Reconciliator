@@ -547,6 +547,10 @@ X-FileAssociations-Picture-fassoctwo=%s
     System.arraycopy(b, 0, res, a.length, b.length);
     return res;
   }
+  @Test void theGlobOfATypeOfTheLibraryHasNoCaseSensitiveAttribute(){
+    rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
+    Err.strCmp("[###]<glob pattern=\"*.fassocone\" weight=\"51\"/>[###]", read(pack()));
+  }
   @Test void typesOfTheLibraryNeverCountEachOther(){
     var o= rig.objective(one, "editor", 1);
     var other= rig.objective(one, "viewer", 2);
