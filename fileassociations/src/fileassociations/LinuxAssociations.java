@@ -36,15 +36,17 @@ exec >/dev/null 2>&1 9<"$HOME"
 me=$(id -u)
 nl='
 '
+c=${XDG_CONFIG_HOME:-$HOME/.config}
+mine(){ pgrep -u "$me" "$@"; }
 implicit(){ [ -z "$(echo user-db:user | DCONF_PROFILE=/dev/stdin dconf read "$(gsettings list-schemas --print-paths | awk -v s="$1" '$1 == s { print $2 }')$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
-idle(){ for p in $(pgrep -u "$me" -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do settled $p; done; }
+idle(){ for p in $(mine -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do settled $p; done; }
 nudge(){
   kept=
   command -v dconf && idle && while read -r s k; do
     v=$(gsettings get "$s" "$k"); case "$v" in true) o=false;; false) o=true;; *) continue;; esac
     if implicit "$s" "$k"; then u=unset; else u=set; fi
-    gsettings set "$s" "$k" "$o"; back "$s" "$k" "$v" $u; kept="$kept$nl$s $k $v $u"
+    gsettings set "$s" "$k" "$o"; back "$s" "$k" "$v" $u; kept="$kept$s $k $v $u$nl"
   done <<END
 org.gtk.gtk4.Settings.FileChooser show-hidden
 org.gtk.Settings.FileChooser show-hidden
@@ -55,11 +57,10 @@ END
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
-  [ -z "$kept" ] || { idle; echo "$kept" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done; }
+  [ -z "$kept" ] || { idle; printf %s "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done; }
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
-  c=${XDG_CONFIG_HOME:-$HOME/.config}
   printf '%s\\n' "$HOME" "$HOME/Desktop"
   sed -n 's|^XDG_[A-Z]*_DIR="\\(.*\\)"$|\\1|p' "$c/user-dirs.dirs" | sed "s|^\\$HOME|$HOME|"
   sed -n 's|.*Path("\\(.*\\)").*|\\1|p' "$c/cosmic/com.system76.CosmicFiles/v1/favorites"
@@ -73,8 +74,8 @@ net='^(nfs4?|cifs|smb3|smbfs|9p|ceph|afs|fuse([.].*)?)$'
 mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" -v net="$net" '$3 == d { for (i=7; $i != "-"; i++); if ($(i+1) !~ net) { r[NR]=$4; m[NR]=$5 } } END { for (a in r) { s=0; for (b in r) if (r[b] != r[a] && index(r[a], (r[b] == "/" ? "" : r[b]) "/") == 1) s=1; if (!s) print m[a] } }' /proc/self/mountinfo | unescaped; }
 single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
 found(){
-  r=$1; x=$2; shift 2; c=$#; set -- $(for v; do echo "-o -inum $v"; done); shift
-  { find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' & echo $!; wait; } | awk -v r="$(stat -c %d "$r")" -v c=$c 'NR == 1 { p=$1; next } $2 == r { print; if (++n == c) { system("kill " p); exit } }'
+  r=$1; x=$2; shift 2; w=$#; set -- $(for v; do echo "-o -inum $v"; done); shift
+  { find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' & echo $!; wait; } | awk -v r="$(stat -c %d "$r")" -v w=$w 'NR == 1 { p=$1; next } $2 == r { print; if (++n == w) { system("kill " p); exit } }'
 }
 folders(){
   k=$(places | while IFS= read -r p; do realpath -m -- "$p"; done)
@@ -87,7 +88,7 @@ folders(){
 }
 sample(){
   awk '{ print $14 + $15, "cpu" }' /proc/$1/stat
-  for fd in $(for p in $1 $(pgrep -u "$me" '^gvfsd-'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
+  for fd in $(for p in $1 $(mine '^gvfsd-'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
 }
 moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } (k in v) && $1 - v[k] > (k == "cpu" ? 12 : 0) { g=1 } END { exit !g }'; }
 settled(){
@@ -112,21 +113,21 @@ END
 environ(){ tr '\\0' '\\n' < /proc/$1/environ; }
 arguments(){ tr '\\0' '\\n' < /proc/$1/cmdline | sed -n '2,$p'; }
 restarted(){
-  for p in $(pgrep -u "$me" -x "$1"); do
+  for p in $(mine -x "$1"); do
     e=$(environ $p); a=$(arguments $p); ended $p; sleep 1
-    pgrep -u "$me" -x "$1" || started "$1" "$e" "$a"
+    mine -x "$1" || started "$1" "$e" "$a"
   done
 }
 tree(){
   case "$1" in
-    thunar) case "$(xfconf-query -c thunar -p /last-side-pane)" in ThunarTreePane|THUNAR_SIDEPANE_TYPE_TREE) return 0;; esac; return 1;;
+    thunar) xfconf-query -c thunar -p /last-side-pane | grep -qxE 'ThunarTreePane|THUNAR_SIDEPANE_TYPE_TREE';;
     nemo) [ "$(gsettings get org.nemo.window-state start-with-sidebar)" = true ] && [ "$(gsettings get org.nemo.window-state side-pane-view)" = "'tree'" ];;
-    pcmanfm-qt) for t in "${XDG_CONFIG_HOME:-$HOME/.config}"/pcmanfm-qt/*/settings.conf; do grep -qx SidePaneMode=dirtree "$t" && grep -qx SidePaneVisible=true "$t" && return 0; done; return 1;;
+    pcmanfm-qt) for t in "$c"/pcmanfm-qt/*/settings.conf; do grep -qx SidePaneMode=dirtree "$t" && grep -qx SidePaneVisible=true "$t" && return 0; done; return 1;;
     *) return 1;;
   esac
 }
 reopened(){
-  for p in $(pgrep -u "$me" -xi "$1"); do
+  for p in $(mine -xi "$1"); do
     e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(folders $p); ended $p; tree "$1" && f=
     kill -0 $p && continue
     [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
@@ -142,16 +143,16 @@ forget(){
 }
 refresh(){
   nudge
-  reopened thunar; reopened nemo; restarted nemo-desktop; for p in $(pgrep -u "$me" -x cosmic-files-ap); do ended $p; done; reopened cosmic-files
-  if pgrep -u "$me" -x xfdesktop; then
+  reopened thunar; reopened nemo; restarted nemo-desktop; for p in $(mine -x cosmic-files-ap); do ended $p; done; reopened cosmic-files
+  if mine -x xfdesktop; then
     case "$(xfdesktop --version | head -n 1)" in
       *" 4.1"[0-8].*) restarted xfdesktop;;
       *) xfdesktop --reload;;
     esac
   fi
-  if pgrep -u "$me" -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
+  if mine -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
   if systemctl --user is-active plasma-plasmashell.service; then
-    for p in $(pgrep -u "$me" -x plasmashell); do settled $p; done
+    for p in $(mine -x plasmashell); do settled $p; done
     systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
   else forget "$1"; restarted plasmashell; fi
 }
