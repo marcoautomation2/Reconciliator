@@ -731,30 +731,33 @@ X-FileAssociations-Picture-fassoctwo=%s
     var functions= LinuxAssociations.nudges.substring(LinuxAssociations.nudges.indexOf('\n') + 1, LinuxAssociations.nudges.indexOf("\nqueue="));
     var fakes= """
       D='%s'
-      path(){ case "$1" in org.gtk.gtk4.Settings.FileChooser) echo /org/gtk/gtk4/settings/file-chooser/;; org.gtk.Settings.FileChooser) echo /org/gtk/settings/file-chooser/;; org.mate.caja.preferences) echo /org/mate/caja/preferences/;; io.elementary.files.preferences) echo /io/elementary/files/preferences/;; *) return 1;; esac; }
-      fallback(){ case "$1 $2" in "io.elementary.files.preferences show-local-thumbnails") echo true;; *" show-hidden"|*" show-backup-files") echo false;; *) return 1;; esac; }
+      path(){ case "$1" in org.gtk.gtk4.Settings.FileChooser) echo /org/gtk/gtk4/settings/file-chooser/;; org.gtk.Settings.FileChooser) echo /org/gtk/settings/file-chooser/;; org.mate.caja.preferences) echo /org/mate/caja/preferences/;; org.gnome.shell.extensions.ding) echo /org/gnome/shell/extensions/ding/;; io.elementary.files.preferences) echo /io/elementary/files/preferences/;; *) return 1;; esac; }
+      fallback(){ case "$1 $2" in "io.elementary.files.preferences show-local-thumbnails") echo true;; *" show-hidden"|*" show-backup-files"|*" show-link-emblem") echo false;; *) return 1;; esac; }
       stored(){ echo "$D/$(echo "$1" | tr / _)"; }
       gsettings(){
         case "$1" in
-          list-schemas) for s in org.gtk.gtk4.Settings.FileChooser org.gtk.Settings.FileChooser org.mate.caja.preferences io.elementary.files.preferences; do echo "$s $(path $s)"; done;;
+          list-schemas) for s in org.gtk.gtk4.Settings.FileChooser org.gtk.Settings.FileChooser org.mate.caja.preferences org.gnome.shell.extensions.ding io.elementary.files.preferences; do echo "$s $(path $s)"; done;;
           get) fallback "$2" "$3" >/dev/null || return 1; f=$(stored "$(path "$2")$3"); if [ -f "$f" ]; then cat "$f"; else fallback "$2" "$3"; fi;;
-          set) echo "$4" > "$(stored "$(path "$2")$3")";;
+          set) echo "$4" > "$(stored "$(path "$2")$3")"; echo "set $2 $3" >> "$D/written";;
           reset) rm -f "$(stored "$(path "$2")$3")";;
         esac
       }
       dconf(){ f=$(stored "$2"); [ -f "$f" ] && cat "$f"; }
       idle(){ :; }; sleep(){ :; }
       mkdir "$D/bin"; printf '#!/bin/sh\n' > "$D/bin/dbus-send"; chmod +x "$D/bin/dbus-send"; PATH="$D/bin:$PATH"
+      gdbus(){ case "$1" in introspect) printf 'node /org/gnome/Nautilus/window {\n  node 1 {\n  };\n  node 3 {\n  };\n};\n';; call) echo "$*" >> "$D/written";; esac; }
       """;
-    var keys= List.of("org.gtk.gtk4.Settings.FileChooser show-hidden", "org.gtk.Settings.FileChooser show-hidden", "org.mate.caja.preferences show-backup-files", "io.elementary.files.preferences show-local-thumbnails");
+    var keys= List.of("org.gtk.gtk4.Settings.FileChooser show-hidden", "org.gtk.Settings.FileChooser show-hidden", "org.mate.caja.preferences show-backup-files", "org.gnome.shell.extensions.ding show-link-emblem", "io.elementary.files.preferences show-local-thumbnails");
     var report= String.join("", keys.stream().map(k -> "set -- "+k+"; echo \"$(gsettings get $1 $2) $([ -f \"$(stored \"$(path $1)$2\")\" ] && echo set || echo unset)\"\n").toList());
-    for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n",
-        "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden false; gsettings set org.gtk.Settings.FileChooser show-hidden false; gsettings set org.mate.caja.preferences show-backup-files false; gsettings set io.elementary.files.preferences show-local-thumbnails true\n")){
+    for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set org.gnome.shell.extensions.ding show-link-emblem true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n",
+        "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden false; gsettings set org.gtk.Settings.FileChooser show-hidden false; gsettings set org.mate.caja.preferences show-backup-files false; gsettings set org.gnome.shell.extensions.ding show-link-emblem false; gsettings set io.elementary.files.preferences show-local-thumbnails true\n")){
       var dir= Util.of(() -> Files.createTempDirectory(rig.root, "dconf"));
-      var script= functions+"\n"+fakes.formatted(dir)+start+report+"nudge >/dev/null\n"+report;
+      var script= functions+"\n"+fakes.formatted(dir)+start+report+"rm -f \"$D/written\"; nudge >/dev/null\n"+report+"cat \"$D/written\"\n";
       var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
       var lines= new String(Util.of(() -> p.getInputStream().readAllBytes())).lines().toList();
-      assertEquals(lines.subList(0, 4), lines.subList(4, 8));
+      assertEquals(lines.subList(0, 5), lines.subList(5, 10));
+      assertEquals(List.of(), lines.subList(10, lines.size()).stream().filter(l -> l.contains("show-hidden")).toList());
+      assertEquals(List.of(1, 3), lines.subList(10, lines.size()).stream().filter(l -> l.contains("org.gtk.Actions.Activate reload")).map(l -> Integer.parseInt(l.replaceAll(".*/window/([0-9]+) .*", "$1"))).toList());
     }
   }
   @Test void typeNamesInUppercaseInTheGlobsAndInTheChoicesAreTheSameTypes(){
