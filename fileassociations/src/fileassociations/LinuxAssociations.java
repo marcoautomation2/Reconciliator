@@ -295,7 +295,8 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var globs= globs();
     var families= losing(i -> gone.test(i.objective().extension()) && programs.contains(i.objective().program()));
     families.put(f, current.stream().filter(i -> !gone.test(i.objective().extension())).toList());
-    var leaving= departing(families);
+    var leaving= Stream.concat(departing(families).stream(), declaredTypes(f).keySet().stream().filter(gone).map(e -> typeOf(f, e))).collect(Collectors.toUnmodifiableSet());
+    var strays= current.isEmpty() ? strays(f, gone) : Map.<Path,byte[]>of();
     var runners= runners(f, families.keySet(), programs);
     var handMade= appDirs().stream().flatMap(d -> listed(d, ".desktop").stream()).filter(p -> !marked(p) && runs(p).filter(programs::contains).isPresent()).toList();
     handMade.forEach(p -> runners.putIfAbsent(p.getFileName().toString(), runs(p).orElseThrow()));
@@ -308,7 +309,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var edits= new LinkedHashMap<Path,byte[]>();
     for (var p : editable){ retyped(p, leaves).ifPresent(b -> edits.put(p, b)); }
     var dropped= new HashSet<>(editable.stream().flatMap(LinuxAssociations::opens).filter(leaves).map(Util::lower).toList());
-    var entriesLeft= entryNames(families);
+    var entriesLeft= Stream.concat(entryNames(families).stream(), strays.keySet().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString())).collect(Collectors.toUnmodifiableSet());
     var named= Stream.concat(runners.keySet().stream(), choices().stream().flatMap(c -> c.values().stream()).filter(n -> n.matches(library+"_"+f.name()+"_[0-9a-f]{16}[.]desktop")));
     var deleted= named.filter(n -> n.startsWith(library+"_") && !entriesLeft.contains(n)).collect(Collectors.toUnmodifiableSet());
     Function<Choice,Optional<String>> unchosen= c -> unchosen(c, leaving, systemTypes, runners.keySet(), deleted);
@@ -316,7 +317,25 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     edits.putAll(rewritten(unchosen));
     Predicate<String> stuck= t -> stuck(t, dropped, globs, gone) || picked(t, programs, unchosen, editable);
     var blocked= exts.stream().filter(e -> globs.stream().filter(g -> g.matches(e)).map(Glob::type).anyMatch(stuck)).toList();
-    return plan(families, Map.of(), edits, blocked);
+    return plan(families, strays, edits, blocked);
+  }
+  private static Map<Path,byte[]> strays(FamilyId f, Predicate<Extension> gone){
+    var res= new LinkedHashMap<Path,byte[]>();
+    var stays= declaredTypes(f).keySet().stream().filter(gone.negate()).toList();
+    if (stays.isEmpty()){ return res; }
+    Predicate<String> leaves= t -> Util.lower(t).startsWith(typesOf(f)) && Extension.read(Util.lower(t).substring(typesOf(f).length())).filter(gone).isPresent();
+    res.put(packageFile(f), Util.utf8(Util.join(Util.lines(packageFile(f)).stream().filter(l -> declaredExtension(f, l).filter(gone).isEmpty()).map(l -> l+"\n"), "", "")));
+    for (var e : entryFiles(f)){
+      var types= opens(e).toList();
+      if (!types.isEmpty() && types.stream().allMatch(leaves)){ continue; }
+      var lines= Util.lines(e).stream().filter(l -> pictureLine.matcher(l).results().flatMap(m -> Extension.read(m.group(1)).stream()).noneMatch(gone));
+      var text= lines.map(l -> l.startsWith("MimeType=") ? "MimeType="+Util.join(types.stream().filter(leaves.negate()).map(t -> t+";"), "", "") : l).toList();
+      res.put(e, text.isEmpty() ? Util.content(e) : Util.utf8(Util.join(text, "\n", "\n")));
+      var l= own().resolve(e.getFileName().toString().replace(".desktop", ""));
+      res.put(l, Util.content(l));
+    }
+    filesOf(f).stream().filter(p -> stays.stream().anyMatch(x -> p.getFileName().toString().startsWith(library+"_"+f.name()+"_"+x.name()+"_"))).forEach(p -> res.put(p, Util.content(p)));
+    return res;
   }
   private static LinkedHashMap<String,Path> runners(FamilyId f, Set<FamilyId> families, Set<Path> programs){
     var res= new LinkedHashMap<String,Path>();

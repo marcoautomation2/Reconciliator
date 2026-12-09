@@ -109,7 +109,8 @@ final class MacAssociations implements Desk{
     for (var b : bundles(f)){
       var items= items(b);
       var rest= items.stream().filter(i -> !gone.test(i.objective().extension())).toList();
-      if (items.isEmpty() || rest.size() != items.size()){ res.put(b, rest); }
+      var named= objectives(b).stream().map(itemLine::matcher).filter(Matcher::matches).flatMap(m -> Extension.read(m.group(1)).stream());
+      if (items.isEmpty() && named.allMatch(gone) || rest.size() != items.size()){ res.put(b, rest); }
     }
     return res;
   }

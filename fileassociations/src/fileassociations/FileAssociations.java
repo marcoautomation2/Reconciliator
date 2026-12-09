@@ -76,7 +76,7 @@ public record FileAssociations(
     distinct(extensions);
     locked(() -> released(familyId, extensions::contains));
   }
-  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, shared(familyId, _ -> true).stream().map(Objective::extension).toList()::contains)); }
+  public void eradicateAll(FamilyId familyId){ locked(() -> released(familyId, programs(familyId).isEmpty() ? _ -> true : shared(familyId, _ -> true).stream().map(Objective::extension).toList()::contains)); }
   private List<Objective> released(FamilyId familyId, Predicate<Extension> gone){
     var programs= programs(familyId);
     var leaving= shared(familyId, gone);

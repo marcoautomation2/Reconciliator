@@ -537,6 +537,26 @@ X-FileAssociations-Picture-fassoctwo=%s
       assertEquals(before, rig.snapshot(), release ? "releaseExtensions" : "eradicateAll");
     }
   }
+  @Test void aReleaseWithNoReadableProgramRemovesOnlyWhatTheFamilyIdStoresForTheExtensionsOfTheCallWithTwoPrograms(){ releasedWithNoReadableProgram("viewer"); }
+  @Test void aReleaseWithNoReadableProgramRemovesOnlyWhatTheFamilyIdStoresForTheExtensionsOfTheCallWithOneProgram(){ releasedWithNoReadableProgram("editor"); }
+  private void releasedWithNoReadableProgram(String secondProgram){
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, secondProgram, 2);
+    rig.fa(true).setExtensions(familyId, List.of(o2), List.of());
+    unreadable(o2);
+    var expected= rig.snapshot();
+    rig.fa(true).eradicateAll(familyId);
+    rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
+    unreadable(o1);
+    unreadable(o2);
+    assertEquals(List.of(), rig.fa(true).associations(familyId));
+    rig.fa(true).releaseExtensions(familyId, List.of(one));
+    assertEquals(expected, rig.snapshot());
+  }
+  private void unreadable(Objective o){
+    var e= home("applications/"+entry(o.program()));
+    if (Files.exists(e)){ Util.write(e, read(e).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41")); }
+  }
   @Test void entriesOfTheLibraryWithNoReadableObjectiveLeaveWithEradicateAll(){
     var before= rig.snapshot();
     var o1= rig.objective(one, "editor", 1);
