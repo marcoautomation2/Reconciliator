@@ -834,6 +834,18 @@ X-FileAssociations-Picture-fassoctwo=%s
   @Test void aThreadThatWaitsOnTheDiskWithNoProgressIsNotBusy(){
     assertEquals("2 0 0\n", script("moved '7 d' '7 d'; a=$?; moved '7 d' '9 d'; b=$?; moved '0 d' '4 d'; echo $a $b $?"));
   }
+  @Test void onlyTheDeepestWatchedFoldersOpenAgain() throws Exception{
+    var home= Files.createDirectories(tmp.resolve("home"));
+    var outer= Files.createDirectories(home.resolve("fa"));
+    var middle= Files.createDirectories(outer.resolve("sub"));
+    var deepest= Files.createDirectories(middle.resolve("subsub"));
+    var other= Files.createDirectories(home.resolve("fb"));
+    try (var w= home.getFileSystem().newWatchService()){
+      for (var d : List.of(outer, middle, deepest, other)){ d.register(w, java.nio.file.StandardWatchEventKinds.ENTRY_CREATE); }
+      var out= script("folders "+ProcessHandle.current().pid(), "HOME", home.toString(), "XDG_CONFIG_HOME", tmp.resolve("config").toString());
+      assertEquals(List.of(deepest.toRealPath().toString(), other.toRealPath().toString()), out.lines().sorted().toList());
+    }
+  }
   @Test void theRefreshLocksItsRuntimeFolderEvenWithAHomeThatCanNotBeOpened() throws Exception{
     var first= LinuxAssociations.refreshScript.substring(0, LinuxAssociations.refreshScript.indexOf('\n') + 1);
     var pb= new ProcessBuilder("sh", "-c", first+"flock 9 && touch '"+tmp.resolve("locked")+"'\n");
