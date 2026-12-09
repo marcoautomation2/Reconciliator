@@ -696,7 +696,8 @@ X-FileAssociations-Picture-fassoctwo=%s
       """;
     var keys= List.of("org.gtk.gtk4.Settings.FileChooser show-hidden", "org.gtk.Settings.FileChooser show-hidden", "org.mate.caja.preferences show-backup-files", "io.elementary.files.preferences show-local-thumbnails");
     var report= String.join("", keys.stream().map(k -> "set -- "+k+"; echo \"$(gsettings get $1 $2) $([ -f \"$(stored \"$(path $1)$2\")\" ] && echo set || echo unset)\"\n").toList());
-    for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n")){
+    for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n",
+        "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden false; gsettings set org.gtk.Settings.FileChooser show-hidden false; gsettings set org.mate.caja.preferences show-backup-files false; gsettings set io.elementary.files.preferences show-local-thumbnails true\n")){
       var dir= Util.of(() -> Files.createTempDirectory(rig.root, "dconf"));
       var script= functions+"\n"+fakes.formatted(dir)+start+report+"nudge >/dev/null\n"+report;
       var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);

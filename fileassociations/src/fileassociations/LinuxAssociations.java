@@ -37,12 +37,12 @@ exec >/dev/null 2>&1 9<"$HOME"
 me=$(id -u)
 nl='
 '
-implicit(){ command -v dconf && [ -z "$(dconf read "$(gsettings list-schemas --print-paths | awk -v s="$1" '$1 == s { print $2 }')$2")" ]; }
+implicit(){ [ -z "$(echo user-db:user | DCONF_PROFILE=/dev/stdin dconf read "$(gsettings list-schemas --print-paths | awk -v s="$1" '$1 == s { print $2 }')$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
 idle(){ for p in $(pgrep -u "$me" -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do settled $p; done; }
 nudge(){
-  idle; kept=
-  while read -r s k; do
+  kept=
+  command -v dconf && idle && while read -r s k; do
     v=$(gsettings get "$s" "$k"); case "$v" in true) o=false;; false) o=true;; *) continue;; esac
     if implicit "$s" "$k"; then u=unset; else u=set; fi
     gsettings set "$s" "$k" "$o"; back "$s" "$k" "$v" $u; kept="$kept$nl$s $k $v $u"
@@ -56,7 +56,7 @@ END
   for s in $(dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.ListNames | grep -o 'org[.]kde[.]dolphin-[0-9]*'); do
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
-  idle; echo "$kept" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done
+  [ -z "$kept" ] || { idle; echo "$kept" | while read -r s k v u; do [ -z "$s" ] || [ "$(gsettings get "$s" "$k")" = "$v" ] || back "$s" "$k" "$v" $u; done; }
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
@@ -70,13 +70,20 @@ places(){
 watched(){
   for fd in /proc/$1/fd/*; do [ "$(readlink "$fd")" = anon_inode:inotify ] && sed -n 's/^inotify.* ino:\\([0-9a-f]*\\) sdev:\\([0-9a-f]*\\) .*/\\2 \\1/p' "/proc/$1/fdinfo/${fd##*/}"; done | sort -u | awk '{ a[$1]=a[$1] " " $2 } END { for (d in a) print d a[d] }'
 }
-mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" '$3 == d { print $5 }' /proc/self/mountinfo | unescaped; }
+net='^(nfs4?|cifs|smb3|smbfs|9p|ceph|afs|fuse([.].*)?)$'
+mounted(){ awk -v d="$(($1 >> 20)):$(($1 & 1048575))" -v net="$net" '$3 == d { for (i=7; $i != "-"; i++); if ($(i+1) !~ net) { r[NR]=$4; m[NR]=$5 } } END { for (a in r) { s=0; for (b in r) if (r[b] != r[a] && index(r[a], (r[b] == "/" ? "" : r[b]) "/") == 1) s=1; if (!s) print m[a] } }' /proc/self/mountinfo | unescaped; }
 single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
+found(){
+  r=$1; x=$2; shift 2; c=$#; set -- $(for v; do echo "-o -inum $v"; done); shift
+  { find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' & echo $!; wait; } | awk -v r="$(stat -c %d "$r")" -v c=$c 'NR == 1 { p=$1; next } $2 == r { print; if (++n == c) { system("kill " p); exit } }'
+}
 folders(){
   k=$(places | while IFS= read -r p; do realpath -m -- "$p"; done)
   watched $1 | while read d i; do
-    set --; for n in $i; do case "$n" in [89a-f]???????????????) ;; *) set -- "$@" -o -inum $((0x$n));; esac; done; [ $# -gt 0 ] || continue; shift
-    mounted 0x$d | while IFS= read -r m; do find "$m" -xdev \\( -name '.?*' -o -path "*$nl*" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' | awk -v r="$(stat -c %d "$m")" '$2 == r'; done | single
+    n=; for v in $i; do case "$v" in [89a-f]???????????????) ;; *) n="$n $((0x$v))";; esac; done; [ -n "$n" ] || continue
+    h=; [ "$(findmnt -n -o MAJ:MIN,FSTYPE -T "$HOME" | awk -v net="$net" '$2 !~ net { print $1 }')" = "$((0x$d >> 20)):$((0x$d & 1048575))" ] && h=$(found "$HOME" "$nl" $n)
+    l=$(for v in $n; do printf '%s\\n' "$h" | grep -q "^$v " || echo $v; done)
+    { [ -z "$h" ] || printf '%s\\n' "$h"; [ -z "$l" ] || mounted 0x$d | while IFS= read -r m; do found "$m" "$HOME" $l; done; } | single
   done | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$f"; done
 }
 sample(){
@@ -121,7 +128,7 @@ tree(){
 }
 reopened(){
   for p in $(pgrep -u "$me" -xi "$1"); do
-    e=$(environ $p); a=$(arguments $p | grep -v -e '^/' -e '^file:'); f=$(folders $p); ended $p; tree "$1" && f=
+    e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(folders $p); ended $p; tree "$1" && f=
     kill -0 $p && continue
     [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
     [ -n "$f" ] && started "$1" "$e" "$f"
@@ -155,7 +162,7 @@ flock 9
 if latest; then refresh "$1"; else forget "$1"; fi
 flock -u 9
 sleep 6; flock 9; latest && nudge; forget "$1"; flock -u 9
-if [ -n "$1" ]; then sleep 30; forget "$1"; fi
+if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
 """;
   static final List<Integer> sizes= List.of(16, 22, 24, 32, 48, 64, 128, 256);
   private static final String library= "fileassociations";
