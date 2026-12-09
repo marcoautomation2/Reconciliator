@@ -18,7 +18,7 @@ On Windows and macOS the library calls the system directly; start the calling pr
 After a calling program has set the extension `csv`:
 
 - every file whose name ends with `.csv` shows the icon that the calling program chose, on the desktop and in the file manager;
-- a file whose name ends with `.CSV` or `.Csv` shows the same icon;
+- a file whose name ends with `.CSV` or `.Csv` can show the same icon; on Linux this is to be checked on each desk;
 - a double click on such a file starts the program that the calling program chose.
 
 After the calling program has released `csv`, the files show the icon they had before; "Releasing" says which program a double click starts then.
@@ -136,7 +136,7 @@ An Objective of the list `silent` is made to hold with no question.
 One calling program can set several extensions, and one `FamilyId` can set several programs, one for each extension.
 When a `FamilyId` F2 sets for an extension an Objective that differs from the Objective that another `FamilyId` F1 had set for that extension, the desk stops keeping the Objective of F1.
 On Linux a later release of that extension by F2 does not give the extension back to F1; on Windows and macOS this is to be checked.
-When F2 sets exactly the Objective that F1 holds, the desk keeps it for both.
+When F2 sets exactly the Objective that the desk keeps for F1, the desk keeps it for both.
 
 On macOS one setting can cover several extensions, for example `jpg` and `jpeg`.
 There a call that sets only one of these extensions ends with NotAble; a call that sets all of these extensions to the same program and the same picture works.
@@ -239,18 +239,12 @@ A call that is not a change does not change the screen.
 
 | Desk | What the person notices |
 |---|---|
-| Linux with GNOME (also Ubuntu) or Pantheon; the file manager Files on Hyprland | The open windows of the file manager read their folders again: hidden files can show for a moment, and a window can go back to the top of its folder and lose its selection. The icons on the desktop change too. |
-| Linux with MATE | The open windows of Caja read their folders again: backup files can show for a moment, and a window can go back to the top of its folder and lose its selection. The icons on the desktop change too. |
-| Linux with Xfce | The program Thunar is ended and started again: every Thunar window closes. Then, for each folder that a Thunar window or a Thunar tab showed, a new Thunar window opens on that folder; a tab comes back as a window of its own, and the windows do not come back at their earlier positions. A window on the home folder, on a folder of the side pane (Desktop, Documents, Downloads, Music, Pictures, Videos, Templates, Public, the bookmarks), on a hidden folder or on a folder that the person does not own does not come back. When the side pane of the program shows the tree of folders, no window comes back. While Thunar copies, moves or deletes files, Thunar is ended only after that operation ended: its window of progress stays until then. This happens at every change, also when only the picture changes. With Xfce 4.18 the desktop program xfdesktop is also ended and started again: the icons on the desktop and the picture behind them disappear for a moment and come back with the new pictures. With Xfce 4.20 and later xfdesktop is not ended: the icons on the desktop change in place. |
-| Linux with Cinnamon | The program Nemo is ended and started again: every Nemo window closes, and the folders come back as for Thunar with Xfce, one window for each folder. The desktop program nemo-desktop is also ended and started again: the icons on the desktop disappear for a moment and come back with the new pictures, and the picture behind them stays. |
-| Linux with LXQt | The program PCManFM-Qt, which also draws the desktop, is ended and started again: the icons on the desktop and the picture behind them disappear for a moment and come back with the new pictures, and every PCManFM-Qt window closes. The folders come back as for Thunar with Xfce, as tabs of one new window. Then the whole screen is drawn again once. |
-| Thunar on Sway or i3 | The program Thunar is ended and started again, as with Xfce; the window manager places the new windows. |
-| Linux with KDE Plasma 5 or 6 | The panels and the icons on the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
-| Linux with COSMIC | The icons on the desktop disappear and then come back. Each open window of the file manager closes and opens again on its folder, as for Thunar with Xfce. A window that copies, moves or deletes files closes only after that operation ended. |
+| Linux with GNOME Files (GNOME, Ubuntu, Files on Hyprland) or Caja (MATE) | The open windows of the file manager show nothing for a moment, then draw their icons again, at the top of the folder and with no file selected; they do not close. With Caja, the icons of the desktop also disappear for a moment and then come back. |
+| Linux with Pantheon | The open windows of the file manager show nothing for a moment, then show a placeholder in place of each icon for a moment, then draw their icons again; they do not close. |
+| Linux with Thunar (Xfce, Sway, i3), Nemo (Cinnamon), PCManFM-Qt (LXQt) or COSMIC Files | After each copy, move or delete that the file manager runs has ended, each open window of the file manager closes, and each folder that was open opens again, in a window or in a tab. A folder does not open again when it is the home folder, a folder of the side pane (Desktop, Documents, Downloads, Music, Pictures, Videos, Templates, Public, the bookmarks, the roots of mounted removable volumes), a hidden folder or a folder that the person does not own; no folder opens again when the side pane of the file manager shows a tree of folders. A window may open at another position. With Nemo, PCManFM-Qt and COSMIC Files, the icons of the desktop disappear for up to about 2 seconds and then come back. With PCManFM-Qt, the whole screen goes black for a moment. With Xfce 4.18 the desktop program xfdesktop is ended and started again; with Xfce 4.20 and later the icons on the desktop change in place. |
+| Linux with KDE Plasma 5 or 6 | The picture of the desktop, the panels and the icons of the desktop disappear for a few seconds and then come back. The open windows of Dolphin draw their icons again without closing. The menu of programs marks no program of the change as new: the programs that the library sets are not in that menu. |
 | Windows | To be checked: the icons on the desktop and in the open windows of the file manager are drawn again, and the screen flickers while they are. |
 | macOS | To be checked: the icons in the open windows of the Finder are drawn again, and the screen flickers while they are. |
-
-On Linux the programs that are ended and started again show their windows and the new icons again about 2 to 4 seconds after the call.
 
 The seconds until the screen shows the new icons, measured after the first `setExtensions` of an extension and after a change of its picture:
 
@@ -277,9 +271,8 @@ The seconds until the screen shows the new icons, measured after the first `setE
 | Files on Hyprland | 1.5 | 1.5 |
 | Ubuntu 24.04 with GNOME, this machine of the tests | 1 | about 7 |
 
-Until then a file can show the generic icon of a file, or the earlier icon.
 On Linux, for up to about 15 seconds after `setExtensions`, the screen can show any icon for a file with that extension, in a window of the file manager or on the desktop: the generic icon of a file, or the earlier icon.
-On Linux each of these changes of the screen can happen a second time, about 6 seconds later.
+On Linux each of these changes of the screen can happen a second time, from about 6 to about 15 seconds later.
 On Linux, a double click in a window of the file manager that was open before the call, or on the desktop, can still start the program that opened the file before the call: for about 2 seconds after a call of `setExtensions`.
 When that call of `setExtensions` comes about 8 seconds after a call of `eradicateAll`, the earlier program can start for up to about 15 seconds.
 
