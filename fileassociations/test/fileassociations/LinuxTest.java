@@ -557,6 +557,16 @@ X-FileAssociations-Picture-fassoctwo=%s
     var e= home("applications/"+entry(o.program()));
     if (Files.exists(e)){ Util.write(e, read(e).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41")); }
   }
+  @Test void aChoiceThatNamesTheDeletedEntryOfTheFamilyIdLeavesWithEradicateAll(){
+    var o= rig.objective(one, "editor", 1);
+    rig.fa(true).setExtensions(familyId, List.of(o), List.of());
+    var list= rig.root.resolve("config/mimeapps.list");
+    Util.write(list, "[Default Applications]\ntext/plain="+entry(o.program())+";\n");
+    Util.ofV(() -> Files.delete(home("applications/"+entry(o.program()))));
+    rig.fa(true).eradicateAll(familyId);
+    assertEquals("[Default Applications]\n", read(list));
+    Util.write(list, "");
+  }
   @Test void entriesOfTheLibraryWithNoReadableObjectiveLeaveWithEradicateAll(){
     var before= rig.snapshot();
     var o1= rig.objective(one, "editor", 1);

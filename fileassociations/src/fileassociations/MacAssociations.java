@@ -45,7 +45,7 @@ final class MacAssociations implements Desk{
   }
   public Optional<List<byte[]>> madeIcon(FileAssociations fa, Path picture){ return Images.icns(fa, picture).map(List::of); }
   public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
-  public List<FamilyId> families(){ return bundles().stream().map(MacAssociations::familyOf).distinct().toList(); }
+  public List<FamilyId> families(){ return bundles().stream().map(MacAssociations::familyOf).toList(); }
   static Path own(){ return Path.of(System.getProperty("user.home"), "Library", "Application Support", library); }
   private static List<Path> bundles(){ return Util.entries(own()).stream().filter(p -> familyIn(p).isPresent() && Files.exists(objectivesFile(p))).toList(); }
   private static Optional<FamilyId> familyIn(Path bundle){

@@ -72,7 +72,7 @@ final class WindowsAssociations implements Desk{
   private static Extension extensionAt(String key){ return Extension.read(key.substring(fileExts.length() + 1, key.indexOf('\\', fileExts.length()))).orElseThrow(); }
   public Optional<List<byte[]>> madeIcon(FileAssociations fa, Path picture){ return Images.ico(fa, picture).map(List::of); }
   public List<Objective> stored(FamilyId f){ return declared(f).stream().map(Item::objective).toList(); }
-  public List<FamilyId> families(){ return libraryProgIds().stream().map(k -> FamilyId.read(k.substring(0, k.indexOf('.')))).flatMap(Optional::stream).distinct().toList(); }
+  public List<FamilyId> families(){ return libraryProgIds().stream().map(k -> FamilyId.read(k.substring(0, k.indexOf('.')))).flatMap(Optional::stream).toList(); }
   static Optional<Path> runs(String key){ return value(key+"\\shell\\open\\command", "").map(command::matcher).filter(Matcher::matches).map(m -> Path.of(m.group(1) != null ? m.group(1) : m.group(2))); }
   public Obstacles obstacles(FamilyId f, Map<Objective,List<byte[]>> icons, List<Objective> inEffect){
     var blocked= icons.keySet().stream().map(Objective::extension).filter(e -> !ableToChange(f, e)).toList();

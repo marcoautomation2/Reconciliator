@@ -307,9 +307,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var handMade= appDirs().stream().flatMap(d -> listed(d, ".desktop").stream()).filter(p -> !marked(p) && runs(p).filter(programs::contains).isPresent()).toList();
     handMade.forEach(p -> runners.putIfAbsent(p.getFileName().toString(), runs(p).orElseThrow()));
     var editable= handMade.stream().filter(p -> p.getParent().equals(data("applications"))).toList();
-    var chosen= choices().stream().filter(c -> c.values().stream().anyMatch(runners::containsKey)).map(Choice::key);
-    var typed= Stream.concat(chosen, editable.stream().flatMap(LinuxAssociations::opens).map(Util::lower)).flatMap(t -> extensionsOf(t, globs).stream());
-    var exts= Stream.concat(current.stream().map(i -> i.objective().extension()), typed).filter(gone).distinct().toList();
+    var exts= current.stream().map(i -> i.objective().extension()).filter(gone).distinct().toList();
     var systemTypes= globs.stream().filter(g -> exts.stream().anyMatch(g::matches)).map(Glob::type).collect(Collectors.toUnmodifiableSet());
     Predicate<String> leaves= t -> leaving.contains(Util.lower(t)) || systemTypes.contains(Util.lower(t));
     var edits= new LinkedHashMap<Path,byte[]>();
@@ -358,7 +356,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     return Optional.of(Util.utf8(Util.join(Util.lines(entry).stream().map(x -> x.startsWith("MimeType=") ? line : x), "\n", "\n")));
   }
   private static boolean covered(String type, List<Glob> globs, Predicate<Extension> gone){
-    return globs.stream().filter(g -> g.type().equals(type)).map(Glob::extension).flatMap(Optional::stream).allMatch(gone);
+    return extensionsOf(type, globs).stream().allMatch(gone);
   }
   private static Set<String> entryNames(Map<FamilyId,List<Item>> families){
     return families.entrySet().stream().flatMap(LinuxAssociations::entryNames).collect(Collectors.toUnmodifiableSet());
@@ -390,7 +388,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   }
   public List<FamilyId> families(){
     var names= Stream.of(data("mime/packages"), data("applications")).flatMap(d -> Util.entries(d).stream()).map(p -> familyFile.matcher(p.getFileName().toString()));
-    return names.filter(Matcher::matches).map(m -> m.group(1)).distinct().flatMap(n -> FamilyId.read(n).stream()).toList();
+    return names.filter(Matcher::matches).map(m -> m.group(1)).flatMap(n -> FamilyId.read(n).stream()).toList();
   }
   private static Plan plan(Map<FamilyId,List<Item>> families, Map<Path,byte[]> icons, Map<Path,byte[]> edits, List<Extension> blocked){
     var wanted= new LinkedHashMap<Path,byte[]>(icons);
@@ -414,10 +412,9 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
   private static void applied(Plan plan){
     Predicate<Path> early= p -> p.startsWith(data("mime")) || p.startsWith(data("icons"));
     plan.delete().stream().filter(early).forEach(p -> Util.ofV(() -> Files.delete(p)));
-    var packaged= Stream.concat(plan.write().keySet().stream(), Util.entries(data("mime/packages")).stream()).anyMatch(LinuxAssociations::isPackage);
     plan.write().keySet().forEach(p -> folder(p.getParent()));
-    if (packaged && !Files.exists(data("mime/mime.cache"))){ recorded("database"); }
-    if (packaged && !Files.isDirectory(data("mime/application"))){ recorded("mime/application"); }
+    if (!Files.exists(data("mime/mime.cache"))){ recorded("database"); }
+    if (!Files.isDirectory(data("mime/application"))){ recorded("mime/application"); }
     plan.write().forEach((p, b) -> { if (early.test(p)){ Util.write(p, b); } });
     run.accept(List.of("update-mime-database", data("mime").toString()));
     var theme= data("icons/hicolor");
@@ -432,7 +429,6 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var deleted= plan.delete().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
     start.accept(List.of("setsid", "sh", "-c", nudges, "sh", String.join(" ", deleted)));
   }
-  private static boolean isPackage(Path p){ return p.getFileName().toString().matches(library+"_[a-z]+[.]xml"); }
   private static Optional<String> kde(){ return Optional.ofNullable(env.apply("KDE_SESSION_VERSION")).map(v -> "kbuildsycoca"+v); }
   private static Map<Path,byte[]> rewritten(Function<Choice,Optional<String>> rewrite){
     var res= new LinkedHashMap<Path,byte[]>();
@@ -580,7 +576,7 @@ MimeType=%s
   private static List<Path> mimeDirs(){ return dataRoots().stream().map(d -> d.resolve("mime")).toList(); }
   private static List<Path> dataRoots(){ return Util.<Path>push(List.of(dataHome()), dataDirs()); }
   private static Stream<String> split(String types){ return Stream.of(types.split(";")).filter(s -> !s.isEmpty()); }
-  private static List<Path> listed(Path dir, String suffix){ return Util.entries(dir).stream().filter(p -> p.getFileName().toString().endsWith(suffix) && Files.isRegularFile(p)).toList(); }
+  private static List<Path> listed(Path dir, String suffix){ return Util.entries(dir).stream().filter(p -> p.getFileName().toString().endsWith(suffix)).toList(); }
   private static boolean decodable(Path file){
     try{ StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(Util.content(file))); return true; }
     catch (CharacterCodingException _){ return false; }
