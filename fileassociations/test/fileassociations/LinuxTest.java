@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
@@ -108,6 +109,15 @@ X-FileAssociations-Picture-fassoctwo=%s
     assertArrayEquals(Rig.png(2, 48), Util.of(() -> Files.readAllBytes(home("icons/hicolor/48x48/mimetypes/"+first+".png"))));
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 3)), List.of());
     assertEquals(names(second, third), icons());
+  }
+  @Test void theTypesAndTheIconAreInPlaceBeforeTheEntryIsWritten(){
+    var o= rig.objective(one, "editor", 1);
+    var seen= new ArrayList<List<Boolean>>();
+    var ran= LinuxAssociations.run;
+    LinuxAssociations.run= c -> { seen.add(List.of(Files.exists(pack()), Files.exists(home("icons/hicolor/48x48/mimetypes/"+icon(one, 1)+".png")), Files.exists(home("applications/"+entry(o.program()))))); ran.accept(c); };
+    try{ rig.fa(true).setExtensions(familyId, List.of(o), List.of()); }
+    finally{ LinuxAssociations.run= ran; }
+    assertEquals(List.of(true, true, false), seen.getLast());
   }
   private static List<String> names(String... icons){
     return LinuxAssociations.sizes.stream().flatMap(s -> List.of(icons).stream().map(n -> "home/icons/hicolor/"+s+"x"+s+"/mimetypes/"+n+".png")).sorted().toList();

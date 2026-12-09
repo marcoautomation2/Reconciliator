@@ -387,7 +387,8 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     return res;
   }
   private static void applied(Plan plan){
-    plan.delete().forEach(p -> Util.ofV(() -> Files.delete(p)));
+    Predicate<Path> early= p -> p.startsWith(data("mime")) || p.startsWith(data("icons"));
+    plan.delete().stream().filter(early).forEach(p -> Util.ofV(() -> Files.delete(p)));
     var packaged= Stream.concat(plan.write().keySet().stream(), Util.entries(data("mime/packages")).stream()).anyMatch(LinuxAssociations::isPackage);
     plan.write().keySet().forEach(p -> folder(p.getParent()));
     if (packaged && !Files.exists(data("mime/mime.cache"))){
@@ -395,16 +396,18 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
       run.accept(List.of("update-mime-database", data("mime").toString()));
     }
     if (packaged && !Files.isDirectory(data("mime/application"))){ recorded("mime/application"); }
-    plan.write().forEach(Util::write);
+    plan.write().forEach((p, b) -> { if (early.test(p)){ Util.write(p, b); } });
+    run.accept(List.of("update-mime-database", data("mime").toString()));
+    var theme= data("icons/hicolor");
+    if (Files.isDirectory(theme)){ Util.ofV(() -> Files.setLastModifiedTime(theme, FileTime.fromMillis(Math.max(System.currentTimeMillis(), Files.getLastModifiedTime(theme).toMillis() + 1000)))); }
+    plan.delete().stream().filter(early.negate()).forEach(p -> Util.ofV(() -> Files.delete(p)));
+    plan.write().forEach((p, b) -> { if (!early.test(p)){ Util.write(p, b); } });
     plan.write().keySet().stream().filter(p -> p.getParent().equals(own())).forEach(p -> Util.ofV(() -> Files.setPosixFilePermissions(p, PosixFilePermissions.fromString("rwx------"))));
     var touched= Stream.concat(plan.write().keySet().stream(), plan.delete().stream()).filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
-    run.accept(List.of("update-mime-database", data("mime").toString()));
     reindexed(touched);
     tidy();
     kde().ifPresent(k -> run.accept(List.of(k)));
     var deleted= plan.delete().stream().filter(p -> p.getParent().equals(data("applications"))).map(p -> p.getFileName().toString()).toList();
-    var theme= data("icons/hicolor");
-    if (Files.isDirectory(theme)){ Util.ofV(() -> Files.setLastModifiedTime(theme, FileTime.fromMillis(Math.max(System.currentTimeMillis(), Files.getLastModifiedTime(theme).toMillis() + 1000)))); }
     start.accept(List.of("sh", "-c", nudges, "sh", String.join(" ", deleted)));
   }
   private static boolean isPackage(Path p){ return p.getFileName().toString().matches(library+"_[a-z]+[.]xml"); }
