@@ -820,6 +820,17 @@ X-FileAssociations-Picture-fassoctwo=%s
     reader.join();
     holder.join();
   }
+  @Test void aFileThatAKioWorkerWritesIsASignOfWork() throws Exception{
+    var worker= tmp.resolve("kioworker");
+    Files.copy(Path.of("/bin/sh"), worker);
+    var copied= tmp.resolve("copied.bin");
+    var p= new ProcessBuilder(worker.toString(), "-c", "exec 3>'"+copied+"'; while :; do sleep 1; done").start();
+    try{
+      Thread.sleep(500);
+      Err.strCmp("[###]\n0 "+copied+"[###]", script("me=$(id -u); sample "+ProcessHandle.current().pid()));
+    }
+    finally{ p.destroy(); }
+  }
   @Test void aThreadThatWaitsOnTheDiskWithNoProgressIsNotBusy(){
     assertEquals("2 0 0\n", script("moved '7 d' '7 d'; a=$?; moved '7 d' '9 d'; b=$?; moved '0 d' '4 d'; echo $a $b $?"));
   }

@@ -97,7 +97,7 @@ sample(){
   awk '{ print $14 + $15, "cpu" }' /proc/$1/stat
   awk '/^write_bytes:/ { print $2, "io" }' /proc/$1/io
   awk '/^State:/ { d=$2 == "D" } /^voluntary_ctxt_switches:/ && d { n+=$2 } END { print n + 0, "d" }' /proc/$1/task/*/status
-  for fd in $(for p in $1 $(mine '^gvfsd-'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
+  for fd in $(for p in $1 $(mine '^(gvfsd-|kioworker|kioslave)'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
 }
 moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } !(k in v) { next } k == "cpu" { c=$1 - v[k] > 12; next } $1 > v[k] { w=1 } END { exit w ? 0 : c ? 1 : 2 }'; }
 settled(){
