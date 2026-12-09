@@ -250,26 +250,26 @@ The seconds until the screen shows the new icons, measured after the first `setE
 
 | Desk | First set | Changed picture |
 |---|---|---|
-| Debian 12 with Xfce 4.18 | 5 | 3 |
+| Debian 12 with Xfce 4.18 | 8 | 6 |
 | Xubuntu with Xfce 4.20 | 4.5 | 3.5 |
 | Thunar on Sway | 3.5 | 3.5 |
 | Thunar on i3 | 3 | 3 |
 | Debian with Cinnamon | 4 | 4 |
-| Linux Mint with Cinnamon | 1.5 | 4.5 |
-| Lubuntu with LXQt | 3.5 | 3.5 |
-| Kubuntu with Plasma 6 | 6.5 | 1.5 |
-| Fedora Kinoite with Plasma 6 | 4.5 | 1.5 |
-| Debian 12 with Plasma 5 | 1 | 1 |
-| openSUSE with Plasma 6 | 10.5 | 2.5 |
-| Fedora with COSMIC | 3.5 | 3.5 |
-| Ubuntu 24.04 with GNOME | 0.5 | 1.5 |
-| Ubuntu 22.04 with GNOME | 1 | 1 |
-| Fedora with GNOME | 1.5 | 1.5 |
-| Debian with GNOME on X11 | 1 | 1 |
-| Debian with MATE | 3.5 | 11 |
-| elementary OS with Pantheon | 1 | 7 |
-| Files on Hyprland | 1.5 | 1.5 |
-| Ubuntu 24.04 with GNOME, this machine of the tests | 1 | about 7 |
+| Linux Mint with Cinnamon | 9.5 | 6.5 |
+| Lubuntu with LXQt | 5.5 | 5.5 |
+| Kubuntu with Plasma 6 | 6.5 | 6.5 |
+| Fedora Kinoite with Plasma 6 | 9.5 | 5.5 |
+| Debian 12 with Plasma 5 | 5 | 1 |
+| openSUSE with Plasma 6 | 4.5 | 4.5 |
+| Fedora with COSMIC | 4.5 | 3.5 |
+| Ubuntu 24.04 with GNOME | 2.5 | 12.5 |
+| Ubuntu 22.04 with GNOME | 3 | 3 |
+| Fedora with GNOME | 3.5 | 13.5 |
+| Debian with GNOME on X11 | 3 | 13 |
+| Debian with MATE | 1 | 1 |
+| elementary OS with Pantheon | 3 | 3 |
+| Files on Hyprland | 3.5 | 14.5 |
+| Ubuntu 24.04 with GNOME, this machine of the tests | 4 | 3.5 |
 
 On Linux, for up to about 15 seconds after `setExtensions`, the screen can show any icon for a file with that extension, in a window of the file manager or on the desktop: the generic icon of a file, or the earlier icon.
 On Linux each of these changes of the screen can happen a second time, from about 6 to about 15 seconds later.
