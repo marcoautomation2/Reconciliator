@@ -41,13 +41,12 @@ c=${XDG_CONFIG_HOME:-$HOME/.config}
 mine(){ pgrep -u "$me" "$@"; }
 implicit(){ [ -z "$(echo user-db:user | DCONF_PROFILE=/dev/stdin dconf read "$(gsettings list-schemas --print-paths | awk -v s="$1" '$1 == s { print $2 }')$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
-idle(){ for p in $(mine -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do settled $p; done; }
 nudge(){
   r=
   for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do
     gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.List | grep -q "'reload'" || r=1
   done
-  kept=$(command -v dconf >/dev/null && idle && { cat <<END
+  kept=$(command -v dconf >/dev/null && { cat <<END
 org.mate.caja.preferences show-backup-files
 org.gnome.shell.extensions.ding show-link-emblem
 io.elementary.files.preferences show-local-thumbnails
@@ -62,7 +61,7 @@ END
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
   [ -n "$r" ] || for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.Activate reload [] {}; done
-  [ -z "$kept" ] || { idle; printf '%s\\n' "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done; }
+  [ -z "$kept" ] || printf '%s\\n' "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
@@ -94,24 +93,7 @@ folders(){
   done)
   printf '%s\\n' "$a" | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$a" | p="$f/" awk 'index($0, ENVIRON["p"]) == 1 { exit 1 }' || continue; printf '%s\\n' "$f"; done
 }
-sample(){
-  awk '{ print $14 + $15, "cpu" }' /proc/$1/stat
-  awk '/^write_bytes:/ { print $2, "io" }' /proc/$1/io
-  awk '/^State:/ { d=$2 == "D" } /^voluntary_ctxt_switches:/ && d { n+=$2 } END { print n + 0, "d" }' /proc/$1/task/*/status
-  for fd in $(for p in $1 $(mine '^(gvfsd-|kioworker|kioslave)'); do echo /proc/$p/fd/*; done); do f=$(readlink "$fd"); [ "${fd##*/}" -gt 2 ] && [ -f "$f" ] && echo "$(($(stat -c %s "$f") + $(sed -n 's/^pos:[[:space:]]*//p' "${fd%/fd/*}/fdinfo/${fd##*/}"))) $f"; done
-}
-moved(){ printf '%s\\n' "$1" - "$2" | awk '$0 == "-" { n=1; next } { k=substr($0, length($1) + 2) } !n { v[k]=$1; next } !(k in v) { next } k == "cpu" { c=$1 - v[k] > 12; next } $1 > v[k] { w=1 } END { exit w ? 0 : c ? 1 : 2 }'; }
-settled(){
-  old=$(sample $1); quiet=0; t=0
-  while [ $quiet -lt 3 ]; do
-    sleep 0.5; new=$(sample $1); moved "$old" "$new"
-    case $? in 0) quiet=0;; 1) t=$((t+1)); [ $t -gt 60 ] && quiet=$((quiet+1)) || quiet=0;; *) quiet=$((quiet+1));; esac
-    old=$new
-  done
-}
-ended(){
-  kill $1; i=0; while kill -0 $1 && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
-}
+gone(){ while kill -0 $1; do sleep 0.1; done; }
 started(){
   n=$1; e=$2; a=$3; set --
   while IFS= read -r v; do case "$v" in [A-Za-z_]*=*) set -- "$@" "$v";; esac; done <<END
@@ -126,9 +108,10 @@ END
 environ(){ tr '\\0' '\\n' < /proc/$1/environ; }
 arguments(){ tr '\\0' '\\n' < /proc/$1/cmdline | sed -n '2,$p'; }
 restarted(){
-  for p in $(mine -x "$1"); do
-    e=$(environ $p); a=$(arguments $p); settled $p; ended $p
-    kill -0 $p || started "$1" "$e" "$a"
+  n=$1; shift
+  for p in $(mine -x "$n"); do
+    e=$(environ $p); a=$(arguments $p); "$@"; gone $p
+    mine -x "$n" || started "$n" "$e" "$a"
   done
 }
 tree(){
@@ -140,11 +123,12 @@ tree(){
   esac
 }
 reopened(){
-  for p in $(mine -xi "$1"); do
-    e=$(environ $p); a=$(arguments $p | grep '^-'); settled $p; f=$(folders $p); ended $p; tree "$1" && f=
-    kill -0 $p && continue
-    [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
-    [ -n "$f" ] && started "$1" "$e" "$f"
+  n=$1; shift
+  for p in $(mine -xi "$n"); do
+    e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(folders $p); tree "$n" && f=
+    "$@"; gone $p
+    [ -n "$a" ] && { started "$n" "$e" "$a"; sleep 2; }
+    [ -n "$f" ] && started "$n" "$e" "$f"
   done
 }
 forget(){
@@ -156,18 +140,19 @@ forget(){
 }
 refresh(){
   nudge
-  reopened thunar; reopened nemo; restarted nemo-desktop; for p in $(mine -x cosmic-files-ap); do settled $p; ended $p; done; reopened cosmic-files
+  reopened thunar thunar --quit; reopened nemo nemo --quit; restarted nemo-desktop nemo-desktop --quit
+  for p in $(mine -x cosmic-files-ap); do kill $p; gone $p; done; reopened cosmic-files pkill -u "$me" -x cosmic-files
   if mine -x xfdesktop; then
     case "$(xfdesktop --version | head -n 1)" in
-      *" 4.1"[0-8].*) restarted xfdesktop;;
+      *" 4.1"[0-8].*) restarted xfdesktop xfdesktop --quit;;
       *) xfdesktop --reload;;
     esac
   fi
-  if mine -x pcmanfm-qt; then reopened pcmanfm-qt; sleep 2; pkill -USR1 -u "$me" -x picom; fi
-  if systemctl --user is-active plasma-plasmashell.service; then
-    for p in $(mine -x plasmashell); do settled $p; done
-    systemctl --user reset-failed plasma-plasmashell.service; systemctl --user stop plasma-plasmashell.service; forget "$1"; systemctl --user start plasma-plasmashell.service
-  else forget "$1"; restarted plasmashell; fi
+  if mine -x pcmanfm-qt; then reopened pcmanfm-qt pcmanfm-qt --quit; sleep 2; pkill -USR1 -u "$me" -x picom; fi
+  s=$(systemctl --user is-active plasma-plasmashell.service); p=
+  for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); kquitapp6 plasmashell || kquitapp5 plasmashell; gone $p; done
+  forget "$1"
+  if [ "$s" = active ]; then systemctl --user start plasma-plasmashell.service; elif [ -n "$p" ]; then started plasmashell "$e" "$a"; fi
 }
 latest(){ [ "$(cat "$queue")" = "$ticket" ]; }
 queue=$XDG_RUNTIME_DIR/fileassociations.refresh; ticket="$$ $(date +%s%N)"; echo "$ticket" > "$queue"

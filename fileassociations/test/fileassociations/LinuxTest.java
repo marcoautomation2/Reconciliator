@@ -753,7 +753,7 @@ X-FileAssociations-Picture-fassoctwo=%s
   }
   @Test void theRefreshIsStillTheLatestAfterItEndedAProgramAndReadItsSidePane(){
     var functions= LinuxAssociations.refreshScript.substring(LinuxAssociations.refreshScript.indexOf('\n') + 1, LinuxAssociations.refreshScript.indexOf("\nqueue="));
-    var script= functions+"\nsleep 100 & p=$!\nqueue='"+rig.root.resolve("queue")+"'; ticket='1 2'; echo \"$ticket\" > \"$queue\"\nended $p; tree thunar; latest && echo latest\n";
+    var script= functions+"\nsleep 100 & p=$!\nqueue='"+rig.root.resolve("queue")+"'; ticket='1 2'; echo \"$ticket\" > \"$queue\"\nkill $p; gone $p; tree thunar; latest && echo latest\n";
     var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
     assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
   }
@@ -820,19 +820,17 @@ X-FileAssociations-Picture-fassoctwo=%s
     reader.join();
     holder.join();
   }
-  @Test void aFileThatAKioWorkerWritesIsASignOfWork() throws Exception{
-    var worker= tmp.resolve("kioworker");
-    Files.copy(Path.of("/bin/sh"), worker);
-    var copied= tmp.resolve("copied.bin");
-    var p= new ProcessBuilder(worker.toString(), "-c", "exec 3>'"+copied+"'; while :; do sleep 1; done").start();
-    try{
-      Thread.sleep(500);
-      Err.strCmp("[###]\n0 "+copied+"[###]", script("me=$(id -u); sample "+ProcessHandle.current().pid()));
-    }
-    finally{ p.destroy(); }
+  @Test void aFileManagerStartsAgainWithItsFoldersOnlyAfterItEndedThroughItsCommandToQuit() throws Exception{
+    var program= tmp.resolve("fakefm");
+    Files.copy(Path.of("/bin/sh"), program);
+    var out= script("'"+program+"' -c 'while :; do sleep 1; done' & folders(){ echo /some/folder; }; started(){ kill -0 $p && echo \"$1 started while running\" || echo \"$1 started $3\"; }; quit(){ echo quit; (sleep 6; kill $p) & }; reopened fakefm quit");
+    assertEquals("quit\nfakefm started -c\nfakefm started /some/folder\n", out);
   }
-  @Test void aThreadThatWaitsOnTheDiskWithNoProgressIsNotBusy(){
-    assertEquals("2 0 0\n", script("moved '7 d' '7 d'; a=$?; moved '7 d' '9 d'; b=$?; moved '0 d' '4 d'; echo $a $b $?"));
+  @Test void aProgramThatTheSessionAlreadyStartedAgainIsNotStartedTwice() throws Exception{
+    var program= tmp.resolve("fakedesk");
+    Files.copy(Path.of("/bin/sh"), program);
+    var out= script("exec 3>&1 >/dev/null; d(){ '"+program+"' -c 'while :; do sleep 1; done' & }; d; started(){ echo started >&3; }; bySession(){ d; sleep 0.5; kill $p; }; alone(){ kill $p; }; restarted fakedesk bySession; echo next >&3; restarted fakedesk alone");
+    assertEquals("next\nstarted\n", out);
   }
   @Test void onlyTheDeepestWatchedFoldersOpenAgain() throws Exception{
     var home= Files.createDirectories(tmp.resolve("home"));
@@ -882,15 +880,15 @@ X-FileAssociations-Picture-fassoctwo=%s
         esac
       }
       dconf(){ f=$(stored "$2"); [ -f "$f" ] && cat "$f"; }
-      idle(){ :; }; sleep(){ :; }
+      sleep(){ :; }
       mkdir "$D/bin"; printf '#!/bin/sh\n' > "$D/bin/dbus-send"; chmod +x "$D/bin/dbus-send"; PATH="$D/bin:$PATH"
-      gdbus(){ case "$1" in introspect) printf 'node /org/gnome/Nautilus/window {\n  node 1 {\n  };\n  node 3 {\n  };\n};\n';; call) echo "$*" >> "$D/written"; case "$*" in *Actions.List*) [ -n "$noreload" ] || echo "(['close', 'reload'],)";; esac;; esac; }
+      gdbus(){ case "$1" in introspect) printf 'node /org/gnome/Nautilus/window {\n  node 1 {\n  };\n  node 3 {\n  };\n};\n';; call) echo "$*" >> "$D/written"; case "$*" in *Actions.List*) [ -n "$noreload" ] || echo "(['close', 'reload'],)";; *Actions.Activate*) [ -z "$writeback" ] || gsettings set org.mate.caja.preferences show-backup-files true;; esac;; esac; }
       """;
     var keys= List.of("org.gtk.gtk4.Settings.FileChooser show-hidden", "org.gtk.Settings.FileChooser show-hidden", "org.mate.caja.preferences show-backup-files", "org.gnome.shell.extensions.ding show-link-emblem", "io.elementary.files.preferences show-local-thumbnails");
     var report= String.join("", keys.stream().map(k -> "set -- "+k+"; echo \"$(gsettings get $1 $2) $([ -f \"$(stored \"$(path $1)$2\")\" ] && echo set || echo unset)\"\n").toList());
     for (var start: List.of("", "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden true; gsettings set org.gtk.Settings.FileChooser show-hidden true; gsettings set org.mate.caja.preferences show-backup-files true; gsettings set org.gnome.shell.extensions.ding show-link-emblem true; gsettings set io.elementary.files.preferences show-local-thumbnails false\n",
         "gsettings set org.gtk.gtk4.Settings.FileChooser show-hidden false; gsettings set org.gtk.Settings.FileChooser show-hidden false; gsettings set org.mate.caja.preferences show-backup-files false; gsettings set org.gnome.shell.extensions.ding show-link-emblem false; gsettings set io.elementary.files.preferences show-local-thumbnails true\n",
-        "idle(){ [ -f \"$D/once\" ] && gsettings set org.mate.caja.preferences show-backup-files false; touch \"$D/once\"; }\n", "noreload=1\n")){
+        "writeback=1\n", "noreload=1\n")){
       var dir= Util.of(() -> Files.createTempDirectory(rig.root, "dconf"));
       var script= functions+"\n"+fakes.formatted(dir)+start+report+"rm -f \"$D/written\"; nudge >/dev/null\n"+report+"cat \"$D/written\"\n";
       var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
