@@ -820,11 +820,11 @@ X-FileAssociations-Picture-fassoctwo=%s
     reader.join();
     holder.join();
   }
-  @Test void aFileManagerStartsAgainWithItsFoldersOnlyAfterItEndedThroughItsCommandToQuit() throws Exception{
+  @Test void eachWindowOfAFileManagerOpensAgainOnlyAfterEachOfItsProcessesEndedThroughItsCommandToQuit() throws Exception{
     var program= tmp.resolve("fakefm");
     Files.copy(Path.of("/bin/sh"), program);
-    var out= script("'"+program+"' -c 'while :; do sleep 1; done' & folders(){ echo /some/folder; }; started(){ kill -0 $p && echo \"$1 started while running\" || echo \"$1 started $3\"; }; quit(){ echo quit; (sleep 6; kill $p) & }; reopened fakefm quit");
-    assertEquals("quit\nfakefm started -c\nfakefm started /some/folder\n", out);
+    var out= script("for w in one two; do '"+program+"' -c 'while :; do sleep 1; done' $w & sleep 0.2; done; folders(){ arguments $1 | tail -n 1; }; started(){ mine -x fakefm >/dev/null && echo \"$1 started while running\" || echo \"$1 started $3\"; }; quit(){ echo quit; (sleep 6; kill $p) & }; reopened fakefm quit");
+    assertEquals("quit\nquit\nfakefm started -c\nfakefm started one\ntwo\n", out);
   }
   @Test void aProgramThatTheSessionAlreadyStartedAgainIsNotStartedTwice() throws Exception{
     var program= tmp.resolve("fakedesk");

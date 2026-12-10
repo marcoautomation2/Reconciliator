@@ -41,6 +41,12 @@ c=${XDG_CONFIG_HOME:-$HOME/.config}
 mine(){ pgrep -u "$me" "$@"; }
 implicit(){ [ -z "$(echo user-db:user | DCONF_PROFILE=/dev/stdin dconf read "$(gsettings list-schemas --print-paths | awk -v s="$1" '$1 == s { print $2 }')$2")" ]; }
 back(){ if [ "$4" = unset ]; then gsettings reset "$1" "$2"; else gsettings set "$1" "$2" "$3"; fi; }
+idle(){
+  for p in $(mine -f '(^|/)(nautilus|io[.]elementary[.]files)( |$)'); do
+    q=0; t=0; o=$(awk '{ print $14 + $15 }' /proc/$p/stat)
+    while [ $q -lt 3 ] && [ $t -lt 60 ]; do sleep 0.5; n=$(awk '{ print $14 + $15 }' /proc/$p/stat); [ $((n - o)) -gt 12 ] && q=0 || q=$((q+1)); o=$n; t=$((t+1)); done
+  done
+}
 nudge(){
   r=
   for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do
@@ -61,7 +67,7 @@ END
     for n in 1 2 3 4 5 6 7 8 9; do dbus-send --session --print-reply --dest=$s /dolphin/Dolphin_$n org.kde.KMainWindow.activateAction string:view_redisplay; done
   done
   [ -n "$r" ] || for w in $(gdbus introspect --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window | sed -n 's/^ *node \\([0-9]*\\).*/\\1/p'); do gdbus call --session --dest org.gnome.Nautilus --object-path /org/gnome/Nautilus/window/$w --method org.gtk.Actions.Activate reload [] {}; done
-  [ -z "$kept" ] || printf '%s\\n' "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done
+  [ -z "$kept" ] || { idle; printf '%s\\n' "$kept" | while read -r s k v u; do [ "$(gsettings get "$s" "$k") $(implicit "$s" "$k" && echo unset || echo set)" = "$v $u" ] || back "$s" "$k" "$v" $u; done; }
 }
 unescaped(){ sed 's/\\\\\\([0-7][0-7][0-7]\\)/\\\\0\\1/g' | while IFS= read -r m; do printf '%b\\n' "$m"; done; }
 places(){
@@ -108,10 +114,9 @@ END
 environ(){ tr '\\0' '\\n' < /proc/$1/environ; }
 arguments(){ tr '\\0' '\\n' < /proc/$1/cmdline | sed -n '2,$p'; }
 restarted(){
-  n=$1; shift
-  for p in $(mine -x "$n"); do
-    e=$(environ $p); a=$(arguments $p); "$@"; gone $p
-    mine -x "$n" || started "$n" "$e" "$a"
+  for p in $(mine -x "$1"); do
+    e=$(environ $p); a=$(arguments $p); eval "$2"; gone $p
+    mine -x "$1" || started "$1" "$e" "$a"
   done
 }
 tree(){
@@ -123,13 +128,12 @@ tree(){
   esac
 }
 reopened(){
-  n=$1; shift
-  for p in $(mine -xi "$n"); do
-    e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(folders $p); tree "$n" && f=
-    "$@"; gone $p
-    [ -n "$a" ] && { started "$n" "$e" "$a"; sleep 2; }
-    [ -n "$f" ] && started "$n" "$e" "$f"
-  done
+  e=; f=
+  for p in $(mine -xi "$1"); do e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(printf '%s\\n' "$f" "$(folders $p)" | grep .); done
+  [ -n "$e" ] || return; tree "$1" && f=
+  for p in $(mine -xi "$1"); do eval "$2"; gone $p; done
+  [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
+  [ -n "$f" ] && started "$1" "$e" "$f"
 }
 forget(){
   k=${XDG_STATE_HOME:-$HOME/.local/state}/kickerstaterc
@@ -140,15 +144,15 @@ forget(){
 }
 refresh(){
   nudge
-  reopened thunar thunar --quit; reopened nemo nemo --quit; restarted nemo-desktop nemo-desktop --quit
-  for p in $(mine -x cosmic-files-ap); do kill $p; gone $p; done; reopened cosmic-files pkill -u "$me" -x cosmic-files
+  reopened thunar 'thunar --quit'; reopened nemo 'nemo --quit'; restarted nemo-desktop 'nemo-desktop --quit'
+  for p in $(mine -x cosmic-files-ap); do kill $p; gone $p; done; reopened cosmic-files 'kill $p'
   if mine -x xfdesktop; then
     case "$(xfdesktop --version | head -n 1)" in
-      *" 4.1"[0-8].*) restarted xfdesktop xfdesktop --quit;;
+      *" 4.1"[0-8].*) restarted xfdesktop 'xfdesktop --quit';;
       *) xfdesktop --reload;;
     esac
   fi
-  if mine -x pcmanfm-qt; then reopened pcmanfm-qt pcmanfm-qt --quit; sleep 2; pkill -USR1 -u "$me" -x picom; fi
+  if mine -x pcmanfm-qt; then reopened pcmanfm-qt 'pcmanfm-qt --quit'; sleep 2; pkill -USR1 -u "$me" -x picom; fi
   s=$(systemctl --user is-active plasma-plasmashell.service); p=
   for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); kquitapp6 plasmashell || kquitapp5 plasmashell; gone $p; done
   forget "$1"
