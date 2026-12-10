@@ -85,7 +85,7 @@ mounted(){ awk -v d="$1" -v net="$net" '$3 == d { for (i=7; $i != "-"; i++); if 
 single(){ awk '{ p=substr($0, length($1 " " $2 " ") + 1) } !($1 in d) { d[$1]=$2; f[$1]=p } d[$1] != $2 { bad[$1]=1 } END { for (k in f) if (!(k in bad)) print f[k] }'; }
 found(){
   r=$1; x=$2; shift 2; w=$#; set -- $(for v; do echo "-o -inum $v"; done); shift
-  sh -c 'echo $$; exec "$@"' sh find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' | awk -v r="$(stat -c %d "$r")" -v w=$w 'NR == 1 { p=$1; next } $2 == r { print; if (++n == w) { system("kill " p); exit } }'
+  sh -c 'echo $$; exec "$@"' sh find "$r" -xdev \\( -name '.?*' -o -path "*$nl*" -o -path "$x" \\) -prune -o -type d -user "$me" \\( "$@" \\) -printf '%i %D %p\\n' | { read -r p; d=$(stat -c %d "$r"); n=0; while IFS= read -r l; do t=${l#* }; [ "${t%% *}" = "$d" ] || continue; printf '%s\\n' "$l"; n=$((n+1)); [ $n = $w ] && { kill $p; break; }; done; }
 }
 folders(){
   k=$(places | while IFS= read -r p; do timeout 2 realpath -m -- "$p"; done)
