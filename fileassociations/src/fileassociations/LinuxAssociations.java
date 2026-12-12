@@ -303,7 +303,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     var remaining= losing(i -> gone.test(i.objective().extension()) && programs.contains(i.objective().program()));
     remaining.put(f, current.stream().filter(i -> !gone.test(i.objective().extension())).toList());
     var leaving= Stream.concat(departing(remaining).stream(), declaredTypes(f).keySet().stream().filter(gone).map(e -> typeOf(f, e))).collect(Collectors.toUnmodifiableSet());
-    var strays= current.isEmpty() ? strays(f, gone) : Map.<Path,byte[]>of();
+    var strays= strays(f, gone);
     var runners= runners(f, remaining.keySet(), programs);
     var handMade= appDirs().stream().flatMap(d -> listed(d, ".desktop").stream()).filter(p -> !marked(p) && runs(p).filter(programs::contains).isPresent()).toList();
     handMade.forEach(p -> runners.putIfAbsent(p.getFileName().toString(), runs(p).orElseThrow()));
@@ -388,8 +388,9 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     return names.filter(Matcher::matches).map(m -> m.group(1)).flatMap(n -> FamilyId.read(n).stream()).toList();
   }
   private static Plan plan(Map<FamilyId,List<Item>> families, Map<Path,byte[]> icons, Map<Path,byte[]> edits, List<Extension> blocked){
-    var wanted= new LinkedHashMap<Path,byte[]>(icons);
+    var wanted= new LinkedHashMap<Path,byte[]>();
     families.forEach((g, items) -> wanted.putAll(files(g, items)));
+    wanted.putAll(icons);
     var keep= families.values().stream().flatMap(List::stream).flatMap(i -> sizes.stream().map(s -> iconFile(s, i.iconName()))).collect(Collectors.toUnmodifiableSet());
     var write= new LinkedHashMap<Path,byte[]>(edits);
     wanted.entrySet().stream().filter(e -> !Arrays.equals(Util.content(e.getKey()), e.getValue())).forEach(e -> write.put(e.getKey(), e.getValue()));
@@ -526,7 +527,7 @@ if [ -n "$1" ]; then sleep 30; flock 9; forget "$1"; flock -u 9; fi
     recorded(dataHome().relativize(dir).toString());
   }
   private static void tidy(){
-    if (listed(data("applications"), ".desktop").stream().anyMatch(LinuxAssociations::marked)){ return; }
+    if (listed(data("applications"), ".desktop").stream().anyMatch(LinuxAssociations::marked) || !new LinuxAssociations().families().isEmpty()){ return; }
     var mime= data("mime");
     var made= made();
     if (made.contains("database") && Util.entries(mime.resolve("packages")).isEmpty()){ generated.forEach(n -> Util.ofV(() -> Files.deleteIfExists(mime.resolve(n)))); }

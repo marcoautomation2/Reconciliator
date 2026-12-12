@@ -79,11 +79,12 @@ public record FileAssociations(
   private List<Objective> eradicated(FamilyId familyId){
     var programs= programs(familyId);
     var all= shared(programs, _ -> true).stream().map(Objective::extension).toList();
-    return released(familyId, programs, programs.isEmpty() ? _ -> true : all::contains);
+    released(familyId, programs, all::contains);
+    return released(familyId, Set.of(), _ -> true);
   }
   private List<Objective> released(FamilyId familyId, Set<Path> programs, Predicate<Extension> gone){
     var leaving= shared(programs, gone);
-    if (!leaving.isEmpty() || programs.isEmpty()){ able(familyId, leaving, desk.release(familyId, gone, programs)); }
+    able(familyId, leaving, desk.release(familyId, gone, programs));
     return leaving;
   }
   private Set<Path> programs(FamilyId familyId){ return desk.stored(familyId).stream().map(Objective::program).collect(Collectors.toUnmodifiableSet()); }

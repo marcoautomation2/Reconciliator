@@ -553,6 +553,34 @@ X-FileAssociations-Picture-fassoctwo=%s
     rig.fa(true).releaseExtensions(familyId, List.of(one));
     assertEquals(expected, rig.snapshot());
   }
+  @Test void aReleaseOfTheDamagedExtensionRemovesWhatTheFamilyIdStoresForItAndEradicateAllRemovesAll(){
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "viewer", 2);
+    var before= rig.snapshot();
+    rig.fa(true).setExtensions(familyId, List.of(o1), List.of());
+    var healthy= rig.snapshot();
+    rig.fa(true).eradicateAll(familyId);
+    for (var release : List.of(true, false)){
+      rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
+      unreadable(o2);
+      assertEquals(List.of(o1), rig.fa(true).associations(familyId));
+      if (release){ rig.fa(true).releaseExtensions(familyId, List.of(two)); }
+      else{ rig.fa(true).eradicateAll(familyId); }
+      assertEquals(release ? healthy : before, rig.snapshot(), release ? "releaseExtensions" : "eradicateAll");
+    }
+  }
+  @Test void aReleaseOfTheHealthyExtensionKeepsWhatTheFamilyIdStoresForTheDamagedExtension(){
+    var o1= rig.objective(one, "editor", 1);
+    var o2= rig.objective(two, "viewer", 2);
+    rig.fa(true).setExtensions(familyId, List.of(o2), List.of());
+    unreadable(o2);
+    var expected= rig.snapshot();
+    rig.fa(true).eradicateAll(familyId);
+    rig.fa(true).setExtensions(familyId, List.of(o1, o2), List.of());
+    unreadable(o2);
+    rig.fa(true).releaseExtensions(familyId, List.of(one));
+    assertEquals(expected, rig.snapshot());
+  }
   private void unreadable(Objective o){
     var e= home("applications/"+entry(o.program()));
     if (Files.exists(e)){ Util.write(e, read(e).replaceFirst("X-FileAssociations-Program=.*", "X-FileAssociations-Program=41")); }
