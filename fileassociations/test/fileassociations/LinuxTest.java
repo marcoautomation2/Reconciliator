@@ -849,8 +849,8 @@ X-FileAssociations-Picture-fassoctwo=%s
     Err.strCmp("quit 1, owner [###]\nquit 2, owner [###]\n", out);
   }
   @Test void plasmashellStartsAgainAlsoAfterManyRefreshesCloseTogether(){
-    var out= script("exec 3>&1 >/dev/null; nudge(){ :; }; reopened(){ :; }; restarted(){ :; }; forget(){ :; }; mine(){ [ \"$2\" = plasmashell ] && echo 4242; }; quitted(){ echo \"quit $1\" >&3; }; systemctl(){ echo \"systemctl $*\" >&3; [ \"$2\" = is-active ] && echo active; }; refresh x");
-    assertEquals("systemctl --user is-active plasma-plasmashell.service\nquit 4242\nsystemctl --user reset-failed plasma-plasmashell.service\nsystemctl --user start plasma-plasmashell.service\n", out);
+    var out= script("exec 3>&1 >/dev/null; nudge(){ :; }; reopened(){ :; }; restarted(){ :; }; forget(){ :; }; mine(){ [ \"$2\" = plasmashell ] && echo 4242; }; quitted(){ echo \"quit $1 $2\" >&3; }; systemctl(){ echo \"systemctl $*\" >&3; [ \"$2\" = is-active ] && echo active; }; refresh x");
+    assertEquals("systemctl --user is-active plasma-plasmashell.service\nquit 4242 org.kde.StatusNotifierHost-4242\nsystemctl --user reset-failed plasma-plasmashell.service\nsystemctl --user start plasma-plasmashell.service\n", out);
   }
   @Test void onlyTheDeepestWatchedFoldersOpenAgain() throws Exception{
     var home= Files.createDirectories(tmp.resolve("home"));

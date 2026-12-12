@@ -160,7 +160,7 @@ refresh(){
   fi
   if mine -x pcmanfm-qt; then reopened pcmanfm-qt org.pcmanfm.PCManFM 'pcmanfm-qt --quit'; sleep 2; pkill -USR1 -u "$me" -x picom; fi
   s=$(systemctl --user is-active plasma-plasmashell.service); p=
-  for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); quitted $p org.kde.plasmashell 'kquitapp6 plasmashell || kquitapp5 plasmashell'; done
+  for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); quitted $p org.kde.StatusNotifierHost-$p 'kquitapp6 plasmashell || kquitapp5 plasmashell'; done
   forget "$1"
   if [ "$s" = active ]; then systemctl --user reset-failed plasma-plasmashell.service; systemctl --user start plasma-plasmashell.service; elif [ -n "$p" ]; then started plasmashell "$e" "$a"; fi
 }
