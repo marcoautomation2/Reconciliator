@@ -224,8 +224,8 @@ final class StoriesTest{
     fail("check on macOS: after eradicateAll, a double click on a file .fassocone makes the desk ask which program to start; write here what this test can check of that");
   }
   @Test void anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease(){
-    if (Util.isWindows()){ fail("check on Windows: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure; check it on Windows, then write here what this test checks"); }
-    if (Rig.isMac()){ fail("check on macOS: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure; check it on a Mac, then write here what this test checks"); }
+    if (Util.isWindows()){ fail("check on Windows: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure on Windows and macOS; check it on Windows, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of anotherProgramThatOpensTheExtensionOpensItAgainAfterTheRelease is //unsure on Windows and macOS; check it on a Mac, then write here what this test checks"); }
     rig.opened(one, "otherProgram");
     var before= rig.snapshot();
     rig.fa(true).setExtensions(familyId, List.of(rig.objective(one, "editor", 1)), List.of());
@@ -233,8 +233,8 @@ final class StoriesTest{
     assertEquals(before, rig.snapshot());
   }
   @Test void aSecondFamilyIdForTheSameExtensionEndsTheFirst(){
-    if (Util.isWindows()){ fail("check on Windows: the Story of two FamilyIds for the same extension is //unsure; check it on Windows, then write here what this test checks"); }
-    if (Rig.isMac()){ fail("check on macOS: the Story of two FamilyIds for the same extension is //unsure; check it on a Mac, then write here what this test checks"); }
+    if (Util.isWindows()){ fail("check on Windows: the Story of two FamilyIds for the same extension is //unsure on Windows and macOS; check it on Windows, then write here what this test checks"); }
+    if (Rig.isMac()){ fail("check on macOS: the Story of two FamilyIds for the same extension is //unsure on Windows and macOS; check it on a Mac, then write here what this test checks"); }
     var o= rig.objective(one, "editor", 1);
     rig.fa(true).setExtensions(familyId, List.of(o), List.of());
     var other= rig.objective(one, "viewer", 2);
