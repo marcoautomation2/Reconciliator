@@ -99,7 +99,13 @@ folders(){
   done)
   printf '%s\\n' "$a" | while IFS= read -r f; do [ -d "$f" ] && ! printf '%s\\n' "$k" | grep -qxF "$f" && printf '%s\\n' "$a" | p="$f/" awk 'index($0, ENVIRON["p"]) == 1 { exit 1 }' || continue; printf '%s\\n' "$f"; done
 }
-gone(){ while kill -0 $1; do sleep 0.1; done; }
+owner(){ dbus-send --session --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID string:$1 | awk '/uint32/ { print $2 }'; }
+quitted(){
+  while kill -0 $1; do
+    [ -z "$2" ] || until [ "$(owner $2)" = $1 ] || ! kill -0 $1; do sleep 0.1; done
+    kill -0 $1 && eval "$3" && while kill -0 $1; do sleep 0.1; done
+  done
+}
 started(){
   n=$1; e=$2; a=$3; set --
   while IFS= read -r v; do case "$v" in [A-Za-z_]*=*) set -- "$@" "$v";; esac; done <<END
@@ -115,7 +121,7 @@ environ(){ tr '\\0' '\\n' < /proc/$1/environ; }
 arguments(){ tr '\\0' '\\n' < /proc/$1/cmdline | sed -n '2,$p'; }
 restarted(){
   for p in $(mine -x "$1"); do
-    e=$(environ $p); a=$(arguments $p); eval "$2"; gone $p
+    e=$(environ $p); a=$(arguments $p); quitted $p "$2" "$3"
     mine -x "$1" || started "$1" "$e" "$a"
   done
 }
@@ -131,7 +137,7 @@ reopened(){
   e=; f=
   for p in $(mine -xi "$1"); do e=$(environ $p); a=$(arguments $p | grep '^-'); f=$(printf '%s\\n' "$f" "$(folders $p)" | grep .); done
   [ -n "$e" ] || return; tree "$1" && f=
-  for p in $(mine -xi "$1"); do eval "$2"; gone $p; done
+  for p in $(mine -xi "$1"); do quitted $p "$2" "$3"; done
   [ -n "$a" ] && { started "$1" "$e" "$a"; sleep 2; }
   [ -n "$f" ] && started "$1" "$e" "$f"
 }
@@ -144,17 +150,17 @@ forget(){
 }
 refresh(){
   nudge
-  reopened thunar 'thunar --quit'; reopened nemo 'nemo --quit'; restarted nemo-desktop 'nemo-desktop --quit'
-  for p in $(mine -x cosmic-files-ap); do kill $p; gone $p; done; reopened cosmic-files 'kill $p'
+  reopened thunar org.xfce.Thunar 'thunar --quit'; reopened nemo org.Nemo 'nemo --quit'; restarted nemo-desktop org.NemoDesktop 'nemo-desktop --quit'
+  for p in $(mine -x cosmic-files-ap); do quitted $p '' 'kill $p'; done; reopened cosmic-files '' 'kill $p'
   if mine -x xfdesktop; then
     case "$(xfdesktop --version | head -n 1)" in
-      *" 4.1"[0-8].*) restarted xfdesktop 'xfdesktop --quit';;
+      *" 4.1"[0-8].*) restarted xfdesktop org.xfce.xfdesktop 'xfdesktop --quit';;
       *) xfdesktop --reload;;
     esac
   fi
-  if mine -x pcmanfm-qt; then reopened pcmanfm-qt 'pcmanfm-qt --quit'; sleep 2; pkill -USR1 -u "$me" -x picom; fi
+  if mine -x pcmanfm-qt; then reopened pcmanfm-qt org.pcmanfm.PCManFM 'pcmanfm-qt --quit'; sleep 2; pkill -USR1 -u "$me" -x picom; fi
   s=$(systemctl --user is-active plasma-plasmashell.service); p=
-  for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); kquitapp6 plasmashell || kquitapp5 plasmashell; gone $p; done
+  for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); quitted $p org.kde.plasmashell 'kquitapp6 plasmashell || kquitapp5 plasmashell'; done
   forget "$1"
   if [ "$s" = active ]; then systemctl --user reset-failed plasma-plasmashell.service; systemctl --user start plasma-plasmashell.service; elif [ -n "$p" ]; then started plasmashell "$e" "$a"; fi
 }

@@ -753,7 +753,7 @@ X-FileAssociations-Picture-fassoctwo=%s
   }
   @Test void theRefreshIsStillTheLatestAfterItEndedAProgramAndReadItsSidePane(){
     var functions= LinuxAssociations.refreshScript.substring(LinuxAssociations.refreshScript.indexOf('\n') + 1, LinuxAssociations.refreshScript.indexOf("\nqueue="));
-    var script= functions+"\nsleep 100 & p=$!\nqueue='"+rig.root.resolve("queue")+"'; ticket='1 2'; echo \"$ticket\" > \"$queue\"\nkill $p; gone $p; tree thunar; latest && echo latest\n";
+    var script= functions+"\nsleep 100 & p=$!\nqueue='"+rig.root.resolve("queue")+"'; ticket='1 2'; echo \"$ticket\" > \"$queue\"\nquitted $p '' 'kill $p'; tree thunar; latest && echo latest\n";
     var p= Util.of(new ProcessBuilder("sh", "-c", script).redirectError(java.lang.ProcessBuilder.Redirect.DISCARD)::start);
     assertEquals("latest\n", new String(Util.of(() -> p.getInputStream().readAllBytes())));
   }
@@ -823,17 +823,33 @@ X-FileAssociations-Picture-fassoctwo=%s
   @Test void eachWindowOfAFileManagerOpensAgainOnlyAfterEachOfItsProcessesEndedThroughItsCommandToQuit() throws Exception{
     var program= tmp.resolve("fakefm");
     Files.copy(Path.of("/bin/sh"), program);
-    var out= script("for w in one two; do '"+program+"' -c 'while :; do sleep 1; done' $w & sleep 0.2; done; folders(){ arguments $1 | tail -n 1; }; started(){ mine -x fakefm >/dev/null && echo \"$1 started while running\" || echo \"$1 started $3\"; }; quit(){ echo quit; (sleep 6; kill $p) & }; reopened fakefm quit");
+    var out= script("for w in one two; do '"+program+"' -c 'while :; do sleep 1; done' $w & sleep 0.2; done; folders(){ arguments $1 | tail -n 1; }; started(){ mine -x fakefm >/dev/null && echo \"$1 started while running\" || echo \"$1 started $3\"; }; quit(){ echo quit; (sleep 6; kill $p) & }; reopened fakefm '' quit");
     assertEquals("quit\nquit\nfakefm started -c\nfakefm started one\ntwo\n", out);
   }
   @Test void aProgramThatTheSessionAlreadyStartedAgainIsNotStartedTwice() throws Exception{
     var program= tmp.resolve("fakedesk");
     Files.copy(Path.of("/bin/sh"), program);
-    var out= script("exec 3>&1 >/dev/null; d(){ '"+program+"' -c 'while :; do sleep 1; done' & }; d; started(){ echo started >&3; }; bySession(){ d; sleep 0.5; kill $p; }; alone(){ kill $p; }; restarted fakedesk bySession; echo next >&3; restarted fakedesk alone");
+    var out= script("exec 3>&1 >/dev/null; d(){ '"+program+"' -c 'while :; do sleep 1; done' & }; d; started(){ echo started >&3; }; bySession(){ d; sleep 0.5; kill $p; }; alone(){ kill $p; }; restarted fakedesk '' bySession; echo next >&3; restarted fakedesk '' alone");
     assertEquals("next\nstarted\n", out);
   }
+  private String quitting(String body) throws Exception{
+    var program= tmp.resolve("fakeprog");
+    Files.copy(Path.of("/bin/sh"), program);
+    var bin= Files.createDirectories(tmp.resolve("bin"));
+    Util.write(bin.resolve("dbus-send"), "#!/bin/sh\necho \"   uint32 $(cat '"+tmp.resolve("owner")+"' 2>/dev/null)\"\n");
+    Files.setPosixFilePermissions(bin.resolve("dbus-send"), java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+    return script("d='"+tmp+"'; '"+program+"' -c 'while :; do sleep 1; done' & p=$!\n"+body+"\nquitted $p org.example.Fake quit; cat \"$d/log\"", "PATH", bin+":"+System.getenv("PATH"));
+  }
+  @Test void aQuitIsSentOnlyOnceTheProgramOwnsItsBusName() throws Exception{
+    var out= quitting("echo 0 > $d/step; quit(){ echo \"quit at step $(cat $d/step)\" >> $d/log; kill $p; }; (sleep 1; echo 1 > $d/step; echo $p > $d/owner) &");
+    assertEquals("quit at step 1\n", out);
+  }
+  @Test void aQuitThatFailsIsSentAgainOnlyOnceTheProgramOwnsItsBusNameAgain() throws Exception{
+    var out= quitting("echo $p > $d/owner; n=0; quit(){ n=$((n+1)); echo \"quit $n, owner $(cat $d/owner)\" >> $d/log; [ $n = 1 ] || { kill $p; return 0; }; : > $d/owner; (sleep 1; echo $p > $d/owner) & return 1; }");
+    Err.strCmp("quit 1, owner [###]\nquit 2, owner [###]\n", out);
+  }
   @Test void plasmashellStartsAgainAlsoAfterManyRefreshesCloseTogether(){
-    var out= script("exec 3>&1 >/dev/null; nudge(){ :; }; reopened(){ :; }; restarted(){ :; }; forget(){ :; }; mine(){ [ \"$2\" = plasmashell ] && echo 4242; }; gone(){ echo \"quit $1\" >&3; }; kquitapp6(){ :; }; systemctl(){ echo \"systemctl $*\" >&3; [ \"$2\" = is-active ] && echo active; }; refresh x");
+    var out= script("exec 3>&1 >/dev/null; nudge(){ :; }; reopened(){ :; }; restarted(){ :; }; forget(){ :; }; mine(){ [ \"$2\" = plasmashell ] && echo 4242; }; quitted(){ echo \"quit $1\" >&3; }; systemctl(){ echo \"systemctl $*\" >&3; [ \"$2\" = is-active ] && echo active; }; refresh x");
     assertEquals("systemctl --user is-active plasma-plasmashell.service\nquit 4242\nsystemctl --user reset-failed plasma-plasmashell.service\nsystemctl --user start plasma-plasmashell.service\n", out);
   }
   @Test void onlyTheDeepestWatchedFoldersOpenAgain() throws Exception{
