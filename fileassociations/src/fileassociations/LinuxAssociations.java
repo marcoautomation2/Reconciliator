@@ -156,7 +156,7 @@ refresh(){
   s=$(systemctl --user is-active plasma-plasmashell.service); p=
   for p in $(mine -x plasmashell); do e=$(environ $p); a=$(arguments $p); kquitapp6 plasmashell || kquitapp5 plasmashell; gone $p; done
   forget "$1"
-  if [ "$s" = active ]; then systemctl --user start plasma-plasmashell.service; elif [ -n "$p" ]; then started plasmashell "$e" "$a"; fi
+  if [ "$s" = active ]; then systemctl --user reset-failed plasma-plasmashell.service; systemctl --user start plasma-plasmashell.service; elif [ -n "$p" ]; then started plasmashell "$e" "$a"; fi
 }
 latest(){ [ "$(cat "$queue")" = "$ticket" ]; }
 queue=$XDG_RUNTIME_DIR/fileassociations.refresh; ticket="$$ $(date +%s%N)"; echo "$ticket" > "$queue"
