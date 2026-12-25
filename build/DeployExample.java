@@ -21,7 +21,7 @@ final class DeployExample{
     Build.gone(Build.out.resolve("csv_example"));
     Build.gone(Build.out.resolve("csv_example.app"));
     Build.tool("jpackage", List.of("--type", "app-image", "--name", "csv_example", "--dest", Build.out.toString(), "--icon", icon.toString(), "--java-options", "--enable-native-access=fileassociations,csv_example",
-      "--java-options", "-Dcsvexample.pictures=$APPDIR", "--input", Path.of("csv_example", "pictures").toString(),
+      "--java-options", "-Dcsvexample.pictures=$APPDIR", "--java-options", "-Dapple.eawt.quitStrategy=CLOSE_ALL_WINDOWS", "--input", Path.of("csv_example", "pictures").toString(),
       "--module-path", jar+File.pathSeparator+modules, "--module", "csv_example/csvexample.Main"));
   }
 }
