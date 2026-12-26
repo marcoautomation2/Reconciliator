@@ -1,0 +1,15 @@
+[package]
+name = "viewers"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+fltk = { version = "1.5.24", features = ["no-images", "static-msvcrt"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

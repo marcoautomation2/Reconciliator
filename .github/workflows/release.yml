@@ -1,0 +1,47 @@
+name: release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  zip:
+    strategy:
+      matrix:
+        os: [windows-2022, macos-15, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Reconciliator
+      - uses: actions/checkout@v7
+        with:
+          repository: MarcoServetto/ZeroToHero
+          path: ZeroToHero
+          sparse-checkout: designs/file_associations
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '26'
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxext-dev libxft-dev libxinerama-dev libxcursor-dev libxrender-dev libxfixes-dev libpango1.0-dev libgl1-mesa-dev libglu1-mesa-dev
+      - run: java build/Release.java
+        working-directory: Reconciliator
+      - uses: actions/upload-artifact@v7
+        with:
+          name: zip-${{ runner.os }}
+          path: Reconciliator/out/release/*.zip
+          compression-level: 0
+  release:
+    needs: zip
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+      - run: gh release create "$GITHUB_REF_NAME" *.zip --title "fileassociations $GITHUB_REF_NAME" --notes "" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
