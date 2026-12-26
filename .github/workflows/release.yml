@@ -18,7 +18,8 @@ jobs:
           path: Reconciliator
       - uses: actions/checkout@v7
         with:
-          repository: MarcoServetto/ZeroToHero
+          repository: marcoautomation2/ZeroToHero
+          ref: design_fa_release_guide
           path: ZeroToHero
           sparse-checkout: designs/file_associations
       - uses: actions/setup-java@v6
