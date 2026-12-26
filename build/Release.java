@@ -16,6 +16,7 @@ final class Release{
     library();
     if (mac){ zip("fileassociations_portable.zip"); }
     Files.copy(texts.resolve("release_guide.txt"), doc.resolve("guide.txt"));
+    Files.copy(texts.resolve("release_licences.txt"), doc.resolve("licences.txt"));
     Files.writeString(home.resolve("hello.mytest"), "hello\n");
     DeployExample.main(args);
     DeployManager.main(args);
@@ -32,6 +33,7 @@ final class Release{
     Build.library();
     Files.copy(Build.libraryJar, home.resolve("fileassociations.jar"));
     Files.copy(texts.resolve("release_library.txt"), doc.resolve("library.txt"));
+    Files.copy(Path.of("LICENSE"), home.resolve("LICENSE"));
     Build.tool("javadoc", Build.with(List.of("-quiet", "-Xdoclint:none", "-d", doc.resolve("javadoc").toString()), Build.sources(Path.of("fileassociations", "src"))));
   }
   static void viewers() throws Exception{
