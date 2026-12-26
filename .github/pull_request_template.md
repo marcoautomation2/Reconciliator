@@ -1,0 +1,1 @@
+- [ ] My contribution is under MPL 2.0, and the project can also release it under MIT later.
