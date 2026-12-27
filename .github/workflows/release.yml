@@ -7,7 +7,7 @@ permissions:
   contents: write
 jobs:
   pack:
-    if: github.repository == 'FearlessLang/Reconciliator'
+    if: github.repository == 'marcoautomation2/Reconciliator'
     strategy:
       matrix:
         os: [windows-2022, ubuntu-22.04]
